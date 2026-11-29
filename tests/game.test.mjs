@@ -107,3 +107,22 @@ test('pockets are reachable from the table', () => {
     assert.ok(s.shot.pocketed.includes(0), `pocket at ${p.x},${p.y}`);
   }
 });
+
+test('CPU difficulty levels are ordered: easy < medium < hard', () => {
+  const rate = d => {
+    let pots = 0;
+    for (let k = 0; k < 40; k++) {
+      const s = new Sim();
+      // simple layouts: one object ball with a clear shot, cue below it
+      const x = 30 + (k * 37) % 100, y = 60 + (k * 53) % 120;
+      s.balls = [new Ball(0, 80, 250), new Ball(2, x, y), new Ball(8, 150, 310)];
+      const ctx = { groups: ['solid', 'stripe'], current: 0, breakShot: false, practice: false, onTable: [0, 2, 8] };
+      const plan = planShot(s, ctx, d);
+      s.resetShot(); s.shoot(plan.angle, plan.power, plan.spinX, plan.spinY); run(s);
+      if (s.shot.pocketed.includes(2) && !s.shot.pocketed.includes(0)) pots++;
+    }
+    return pots;
+  };
+  const e = rate('easy'), m = rate('medium'), h = rate('hard');
+  assert.ok(e < m && m < h, `easy ${e}, medium ${m}, hard ${h} (out of 40)`);
+});

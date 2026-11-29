@@ -65,7 +65,7 @@ function simulate(sim, c) {
 
 function onTableIds(sim) { return sim.balls.filter(b => b.state === 'table').map(b => b.id); }
 
-function scoreOutcome(sim, s, ctx) {
+function scoreOutcome(sim, s, ctx, D) {
   const r = evaluateShot(ctx, s.shot);
   if (r.winner === ctx.current) return 10000;
   if (r.winner !== null) return -10000;
@@ -73,11 +73,12 @@ function scoreOutcome(sim, s, ctx) {
   if (r.foul) sc -= 600;
   if (r.keepTurn) {
     sc += 400 + s.shot.pocketed.length * 30;
+    if (!D.leave) return sc;
     // leave: how many shots will we have next?
     const g = r.assign || ctx.groups[ctx.current];
     const next = geometricShots(s, legalTargets(onTableIds(s), g));
     sc += Math.min(4, next.length) * 25 + (next[0] ? next[0].score * 0.5 : -40);
-  } else if (!r.foul) {
+  } else if (!r.foul && D.safety) {
     // safety value: fewer good shots for the opponent is better
     const og = ctx.groups[1 - ctx.current];
     const opp = geometricShots(s, legalTargets(onTableIds(s), og));
@@ -86,49 +87,81 @@ function scoreOutcome(sim, s, ctx) {
   return sc;
 }
 
+// CPU difficulty profiles.
+//  aim/power: execution error (aim in radians, power as a fraction)
+//  cands:     how many potting options it considers
+//  sim:       test-plays candidates with the physics before choosing
+//  leave:     plays for position (rates the next shot it leaves itself)
+//  safety:    considers defensive shots when nothing is on
+//  place:     ball-in-hand spots tried (more = better placement)
+//  breakPow:  break power
+export const DIFFICULTY = {
+  easy: { label: 'EASY', aim: 0.036, power: 0.12, cands: 3, sim: false, leave: false, safety: false, place: 3, breakPow: 0.7, miss: 0.2 },
+  medium: { label: 'MEDIUM', aim: 0.022, power: 0.08, cands: 4, sim: true, leave: false, safety: false, place: 12, breakPow: 0.85, miss: 0 },
+  hard: { label: 'HARD', aim: 0.008, power: 0.04, cands: 7, sim: true, leave: true, safety: true, place: 70, breakPow: 0.95, miss: 0 },
+};
+const level = d => (typeof d === 'string' ? DIFFICULTY[d] : d) || DIFFICULTY.hard;
+
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 
-export function planShot(sim, ctx, skill = 1) {
+export function planShot(sim, ctx, difficulty = 'hard') {
+  const D = level(difficulty);
+  const cue = sim.cue;
   if (ctx.breakShot) {
     const apex = sim.balls.reduce((a, b) => (b.id && b.state === 'table' && b.y > a.y ? b : a), { y: -1, x: TW / 2 });
-    return { angle: Math.atan2(apex.y - sim.cue.y, apex.x - sim.cue.x) + gauss() * 0.01, power: 0.95, spinX: 0, spinY: 0 };
+    return { angle: Math.atan2(apex.y - cue.y, apex.x - cue.x) + gauss() * D.aim * 0.5, power: D.breakPow, spinX: 0, spinY: 0 };
   }
   const targets = legalTargets(onTableIds(sim), ctx.groups[ctx.current]);
-  let cands = geometricShots(sim, targets).slice(0, 7);
-  const variants = [];
-  for (const c of cands)
-    for (const [pm, sy] of [[1, 0], [1.25, 0], [0.8, 0], [1.1, 0.5], [1, -0.5]])
-      variants.push({ ...c, power: Math.min(1, c.power * pm), spinY: sy });
-  // safeties / kicks: hit each target straight with a few powers
+  const cands = geometricShots(sim, targets).slice(0, D.cands);
+  // straight hits on each legal ball: the fallback when nothing is pottable
+  const direct = [];
   for (const id of targets) {
     const b = sim.ball(id);
-    for (const off of [-0.6, 0, 0.6]) {
-      const a = Math.atan2(b.y - sim.cue.y, b.x - sim.cue.x);
-      const d = Math.hypot(b.y - sim.cue.y, b.x - sim.cue.x);
-      for (const p of [0.3, 0.55]) variants.push({ angle: a + off * BR / d, power: p, spinX: 0, spinY: 0, score: 0 });
+    const a = Math.atan2(b.y - cue.y, b.x - cue.x), d = Math.hypot(b.y - cue.y, b.x - cue.x);
+    for (const off of [-0.6, 0, 0.6])
+      for (const p of [0.3, 0.55]) direct.push({ angle: a + off * BR / d, power: p, spinX: 0, spinY: 0, score: 0 });
+  }
+
+  let best = null;
+  if (!D.sim) {
+    // Easy: go for the most obvious pot without thinking ahead (sometimes
+    // not even the best one), otherwise just hit the nearest legal ball.
+    if (cands.length) best = cands[Math.random() < 0.4 ? Math.floor(Math.random() * cands.length) : 0];
+    else {
+      const straight = direct.filter((_, i) => i % 6 === 3); // centre-ball hit, medium pace
+      best = straight[Math.floor(Math.random() * straight.length)];
+    }
+  } else {
+    const variants = [];
+    for (const c of cands) {
+      const opts = D.leave ? [[1, 0], [1.25, 0], [0.8, 0], [1.1, 0.5], [1, -0.5]] : [[1, 0], [1.2, 0]];
+      for (const [pm, sy] of opts) variants.push({ ...c, power: Math.min(1, c.power * pm), spinY: sy });
+    }
+    if (D.safety || !cands.length) variants.push(...direct);
+    let bestScore = -Infinity;
+    const budget = performance.now() + 160;
+    for (const v of variants) {
+      if (performance.now() > budget && best) break;
+      const sc = scoreOutcome(sim, simulate(sim, v), ctx, D) + v.score * 0.5;
+      if (sc > bestScore) { bestScore = sc; best = v; }
     }
   }
-  let best = null, bestScore = -Infinity;
-  const budget = performance.now() + 160;
-  for (const v of variants) {
-    if (performance.now() > budget && best) break;
-    const s = simulate(sim, v);
-    const sc = scoreOutcome(sim, s, ctx) + v.score * 0.5;
-    if (sc > bestScore) { bestScore = sc; best = v; }
-  }
   if (!best) best = { angle: Math.random() * 6.28, power: 0.5, spinX: 0, spinY: 0 };
-  const err = 0.008 / skill;
-  return { ...best, angle: best.angle + gauss() * err, power: Math.min(1, best.power * (1 + gauss() * 0.04)) };
+  // execution error; easy also occasionally fluffs a shot badly
+  const err = D.aim * (Math.random() < D.miss ? 2.5 : 1);
+  return { ...best, angle: best.angle + gauss() * err, power: Math.min(1, Math.max(0.12, best.power * (1 + gauss() * D.power))) };
 }
 
 // Ball in hand: try spots and keep the one with the best available shot.
-export function planPlacement(sim, ctx, kitchen) {
+export function planPlacement(sim, ctx, kitchen, difficulty = 'hard') {
+  const D = level(difficulty);
   const targets = legalTargets(onTableIds(sim), ctx.groups[ctx.current]);
   let best = null, bestScore = -Infinity;
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0, tries = 0; i < D.place && tries < 400; tries++) {
     const x = BR + 1 + Math.random() * (TW - 2 * BR - 2);
     const y = kitchen ? HEAD_Y + 1 + Math.random() * (TL - HEAD_Y - BR - 2) : BR + 1 + Math.random() * (TL - 2 * BR - 2);
     if (!sim.free(x, y, 0)) continue;
+    i++;
     const shots = geometricShots(sim, targets, x, y);
     const sc = shots.length ? shots[0].score + Math.min(3, shots.length) * 3 : -100;
     if (sc > bestScore) { bestScore = sc; best = { x, y }; }

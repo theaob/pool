@@ -11,6 +11,16 @@ npm start            # python3 -m http.server 8080
 
 Modes: **VS CPU**, **2 PLAYERS** (pass the phone between players), **PRACTICE**.
 
+**CPU difficulty** (chosen after tapping VS CPU; the game remembers your choice):
+
+| Level | How it plays | Pots* | Balls per visit* |
+|---|---|---|---|
+| Easy | Goes for an obvious pot without planning ahead, often mis-hits, places ball in hand carelessly | ~30% | ~0.5 |
+| Medium | Tests its shots with the physics to avoid fouls, aims fairly well, doesn't play for position | ~55% | ~1.3 |
+| Hard | Accurate, plays for position with spin and pace, plays safeties, places ball in hand well | ~80% | ~3.5 |
+
+\*Measured over 50 random layouts. You can tune the levels in `DIFFICULTY` in `src/ai.js`.
+
 | Control | Touch | Keyboard |
 |---|---|---|
 | Aim | Tap or drag on the table | ← → (Shift for fine) |
@@ -60,7 +70,7 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/table.js` | Table geometry (cushions, jaws, pockets) and the pre-rendered table layer |
 | `src/physics.js` | Deterministic physics with fixed steps: time-of-impact ball contacts, cushions, spin, rolling orientation |
 | `src/rules.js` | 8-ball rules (fouls, groups, 8-ball win or loss, respot) |
-| `src/ai.js` | CPU player: finds shots by geometry, then simulates each candidate with the physics to choose the best one |
+| `src/ai.js` | CPU player: finds shots by geometry, then simulates each candidate with the physics to choose the best one; difficulty profiles |
 | `src/draw.js` | Cel-shaded balls, cue stick, shadows |
 | `src/audio.js` | Synthesized WebAudio sound effects |
 | `src/main.js` | Game loop, state machine, touch UI, HUD, menus |

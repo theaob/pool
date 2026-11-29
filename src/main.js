@@ -3,7 +3,7 @@ import { C } from './palette.js';
 import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table.js';
 import { Sim, STEP, rackBalls } from './physics.js';
 import { evaluateShot, legalTargets, groupOf, groupIds, other } from './rules.js';
-import { planShot, planPlacement } from './ai.js';
+import { planShot, planPlacement, DIFFICULTY } from './ai.js';
 import { drawBall, drawShadow, drawCue } from './draw.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
@@ -43,8 +43,16 @@ const G = {
   phase: 'aim', aim: -Math.PI / 2, power: 0, spinX: 0, spinY: 0,
   strikeT: 0, shotCtx: null, cpu: null, toasts: [], paused: false,
   winner: null, overReason: '', overT: 0, wheel: 0, time: 0, acc: 0,
-  demoT: 0, demoCtx: null,
+  demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(),
 };
+function loadDifficulty() {
+  try { const d = localStorage.getItem('pixelpool.difficulty'); if (DIFFICULTY[d]) return d; } catch (e) { /* no storage */ }
+  return 'medium';
+}
+function setDifficulty(d) {
+  G.difficulty = d;
+  try { localStorage.setItem('pixelpool.difficulty', d); } catch (e) { /* no storage */ }
+}
 const practice = () => G.mode === 'practice';
 const onTableIds = () => sim.balls.filter(b => b.state === 'table').map(b => b.id);
 const ctxFor = () => ({
@@ -59,7 +67,7 @@ function toast(text, color = C.text, dur = 1.6, big = false) {
 function newGame(mode) {
   G.mode = mode;
   G.players = mode === 'cpu'
-    ? [{ name: 'YOU', cpu: false, group: null }, { name: 'CPU', cpu: true, group: null }]
+    ? [{ name: 'YOU', cpu: false, group: null }, { name: 'CPU', cpu: true, group: null, tag: DIFFICULTY[G.difficulty].label }]
     : mode === '2p'
       ? [{ name: 'P1', cpu: false, group: null }, { name: 'P2', cpu: false, group: null }]
       : [{ name: 'YOU', cpu: false, group: null }];
@@ -180,10 +188,10 @@ function updateCpu(dt) {
   if (c.stage === 'think' && c.t > 0.6) {
     const ctx = ctxFor();
     if (G.ballInHand) {
-      const p = planPlacement(sim, ctx, G.kitchen);
+      const p = planPlacement(sim, ctx, G.kitchen, G.difficulty);
       sim.cue.x = p.x; sim.cue.y = p.y;
     }
-    c.plan = planShot(sim, ctx);
+    c.plan = planShot(sim, ctx, G.difficulty);
     c.from = G.aim; c.stage = 'aim'; c.t = 0;
   } else if (c.stage === 'aim') {
     G.aim = lerpAngle(c.from, c.plan.angle, ease(c.t / 0.8));
@@ -205,7 +213,7 @@ function updateDemo(dt) {
     placeCueDefault(false);
   }
   const ctx = { groups: [null, null], current: 0, breakShot: G.demoCtx.breakShot, practice: true, onTable: onTableIds() };
-  const plan = planShot(sim, ctx, 1.5);
+  const plan = planShot(sim, ctx, 'hard');
   sim.resetShot();
   sim.shoot(plan.angle, plan.power, plan.spinX, plan.spinY);
   G.demoCtx.breakShot = false; G.demoT = 0; G.acc = 0;
@@ -383,6 +391,12 @@ function drawTopHud() {
     const label = (active && blink ? '>' : ' ') + p.name;
     const x = i === 0 ? 4 : W - 4 - textWidth(label);
     drawText(fb, x, 5, label, active ? C.gold : C.dim);
+    if (p.tag) { // CPU difficulty, shown next to the name
+      const tw = textWidth(p.tag), tx = i === 0 ? x + textWidth(label) + 4 : x - tw - 4;
+      const col = { EASY: C.green, MEDIUM: C.gold, HARD: C.red }[p.tag] || C.dim;
+      fb.rect(tx - 2, 3, tw + 4, 9, C.ink);
+      drawText(fb, tx, 5, p.tag, col);
+    }
     // remaining balls of the player's group
     let ids;
     if (practice()) ids = onTableIds().filter(id => id !== 0);
@@ -487,11 +501,31 @@ function drawTitle() {
   goldTitle('POOL', cy + 38, 6);
   drawTextC(fb, W / 2, cy + 80, 'A CEL-SHADED 8-BALL GAME', C.text, 1, C.ink);
   const bx = W / 2 - 55, by = Math.round(H * 0.5);
-  button(bx, by, 110, 20, 'VS CPU', () => newGame('cpu'));
+  if (G.menu === 'cpu') return drawDifficultyMenu(bx, by - 14);
+  button(bx, by, 110, 20, 'VS CPU', () => { G.menu = 'cpu'; });
   button(bx, by + 28, 110, 20, '2 PLAYERS', () => newGame('2p'));
   button(bx, by + 56, 110, 20, 'PRACTICE', () => newGame('practice'), C.green);
   button(bx, by + 84, 110, 20, isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim);
   drawTextC(fb, W / 2, H - 14, 'AIM: TAP TABLE   SHOOT: DRAG POWER', C.dim, 1, C.ink);
+}
+
+const LEVELS = [
+  ['easy', C.green, 'STILL LEARNING THE GAME'],
+  ['medium', C.gold, 'A FAIR FIGHT'],
+  ['hard', C.red, 'PLAYS SAFE AND FOR POSITION'],
+];
+function drawDifficultyMenu(bx, by) {
+  drawTextC(fb, W / 2, by - 4, 'CPU DIFFICULTY', C.text, 1, C.ink);
+  LEVELS.forEach(([id, col, desc], k) => {
+    const y = by + 10 + k * 36;
+    button(bx, y, 110, 20, DIFFICULTY[id].label, () => { setDifficulty(id); G.menu = 'main'; newGame('cpu'); }, col);
+    if (G.difficulty === id) { // remembered choice
+      drawText(fb, bx - 8, y + 7, '>', C.white, 1, C.ink);
+      drawText(fb, bx + 114, y + 7, '<', C.white, 1, C.ink);
+    }
+    drawTextC(fb, W / 2, y + 25, desc, C.dim, 1, C.ink);
+  });
+  button(bx + 25, by + 10 + 3 * 36 + 2, 60, 18, 'BACK', () => { G.menu = 'main'; }, C.dim);
 }
 
 function drawPause() {
@@ -564,6 +598,7 @@ window.__pool = { G, sim, newGame, tick: (n, dt = 1 / 60) => { for (let i = 0; i
 const canPause = () => G.scene === 'game' && G.phase !== 'over';
 window.__onBack = () => {
   if (G.paused) { G.paused = false; return true; }
+  if (G.scene === 'title' && G.menu !== 'main') { G.menu = 'main'; return true; }
   if (canPause()) { G.paused = true; return true; }
   return false;
 };
