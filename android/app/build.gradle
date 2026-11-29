@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The web game (repo root) is copied into the APK's assets at build time,
+// so the Android app always ships the same code as the web version.
+def webRoot = rootProject.file('..')
+def webAssets = layout.buildDirectory.dir('generated/web-assets')
+def syncWeb = tasks.register('syncWebAssets', Sync) {
+    from(webRoot) {
+        include 'index.html', 'manifest.webmanifest', 'src/**', 'icons/**'
+    }
+    into webAssets.map { it.dir('www') }
+}
+
+// Release signing is read from android/keystore.properties (not committed).
+def ksFile = rootProject.file('keystore.properties')
+def ks = new Properties()
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace 'com.pixelpool.game'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.pixelpool.game'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    signingConfigs {
+        if (ksFile.exists()) {
+            release {
+                storeFile rootProject.file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDirs += webAssets
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') { dependsOn syncWeb }

@@ -19,6 +19,34 @@ Modes: **VS CPU**, **2 PLAYERS** (pass the phone between players), **PRACTICE**.
 | Spin (english) | Tap the cue ball in **SPIN** (top = follow, bottom = draw) | |
 | Ball in hand | Drag the cue ball (it blinks gold) | |
 
+## Android
+
+`android/` is a small native wrapper with no extra libraries: a fullscreen, portrait, immersive WebView. At build time the game files are copied into the APK's assets and served from a local `https://` origin, so the APK plays fully offline. The app adds a few native touches: the Back button opens and closes the pause menu, the game pauses when the app goes to the background, vibration happens when a ball is pocketed, the screen stays on, and the launcher icon is adaptive.
+
+Requirements: JDK 17 and the Android SDK (platform 35 and build-tools 35). Point to the SDK with `ANDROID_HOME` or with `android/local.properties` (`sdk.dir=...`).
+
+```sh
+npm run android          # android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Release build (for Google Play or sharing):** create a keystore once, then add `android/keystore.properties`. Both are gitignored.
+
+```sh
+keytool -genkeypair -v -keystore android/release.jks -alias pixelpool -keyalg RSA -keysize 2048 -validity 10000
+cat > android/keystore.properties <<EOT
+storeFile=release.jks
+storePassword=...
+keyAlias=pixelpool
+keyPassword=...
+EOT
+npm run android:release  # android/app/build/outputs/apk/release/app-release.apk
+```
+
+For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
+
+**CI:** `.github/workflows/android.yml` builds the APKs on every push and uploads them as the `pixel-pool-apk` artifact. To have CI sign release builds, add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+
 ## How the look is made
 
 - **Pixel:** every frame is drawn by software into a 216 px wide framebuffer, one pixel at a time. The browser's canvas anti-aliasing is never used. The frame is then scaled up with `image-rendering: pixelated`. The game also uses a limited palette, Bayer-dithered band edges on the felt, and a hand-made 3×5 pixel font.

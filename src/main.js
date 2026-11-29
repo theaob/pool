@@ -150,7 +150,7 @@ function stepSim(dt) {
     for (const e of sim.events) {
       if (e.t === 'ball') sfx.ball(e.v);
       else if (e.t === 'rail') sfx.rail(e.v);
-      else if (e.t === 'pocket') { sfx.pocket(); if (G.scene === 'game') navigator.vibrate?.(20); }
+      else if (e.t === 'pocket') { sfx.pocket(); if (G.scene === 'game') vibrate(20); }
     }
     sim.events.length = 0;
   }
@@ -158,6 +158,8 @@ function stepSim(dt) {
 
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * t; };
 const ease = t => (t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+const vibrate = ms => (window.PixelPoolNative ? window.PixelPoolNative.vibrate(ms) : navigator.vibrate?.(ms));
 
 function update(dt) {
   G.time += dt;
@@ -557,4 +559,15 @@ requestAnimationFrame(frame);
 // test / debug hook
 window.__pool = { G, sim, newGame, tick: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } };
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Hooks used by the Android app (android/): Back toggles the pause menu,
+// and the game pauses when the app goes to the background.
+const canPause = () => G.scene === 'game' && G.phase !== 'over';
+window.__onBack = () => {
+  if (G.paused) { G.paused = false; return true; }
+  if (canPause()) { G.paused = true; return true; }
+  return false;
+};
+window.__onAppPause = () => { if (canPause()) G.paused = true; };
+
+const nativeApp = navigator.userAgent.includes('PixelPoolApp');
+if (!nativeApp && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
