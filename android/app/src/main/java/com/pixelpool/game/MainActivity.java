@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -23,6 +24,7 @@ import android.webkit.WebViewClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -33,6 +35,8 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.pixelpool.local";
     private static final String ORIGIN = "https://" + HOST + "/";
     private WebView web;
+    /** Camera cutout safe area in CSS px, read by the game via PixelPoolNative.safeInsets(). */
+    private volatile String safeInsets = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0}";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -50,6 +54,10 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " PixelPoolApp/1");
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(this), "PixelPoolNative");
+        web.setOnApplyWindowInsetsListener((v, insets) -> {
+            updateSafeInsets(insets);
+            return v.onApplyWindowInsets(insets);
+        });
         web.setWebViewClient(new AssetClient(getAssets()));
         setContentView(web);
         hideSystemBars();
@@ -96,6 +104,21 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         web.destroy();
         super.onDestroy();
+    }
+
+    // The app draws edge to edge (behind the camera cutout), so tell the game
+    // where the cutout is; it keeps its HUD and buttons out of that area.
+    private void updateSafeInsets(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT < 28) return;
+        DisplayCutout c = insets.getDisplayCutout();
+        float d = getResources().getDisplayMetrics().density;
+        int t = 0, r = 0, b = 0, l = 0;
+        if (c != null) { t = c.getSafeInsetTop(); r = c.getSafeInsetRight(); b = c.getSafeInsetBottom(); l = c.getSafeInsetLeft(); }
+        String json = String.format(Locale.US, "{\"top\":%.1f,\"right\":%.1f,\"bottom\":%.1f,\"left\":%.1f}", t / d, r / d, b / d, l / d);
+        if (!json.equals(safeInsets)) {
+            safeInsets = json;
+            web.evaluateJavascript("window.dispatchEvent(new Event('resize'))", null);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -157,9 +180,12 @@ public class MainActivity extends Activity {
     }
 
     /** Native features exposed to the game as window.PixelPoolNative. */
-    private static class Bridge {
+    private class Bridge {
         private final Vibrator vib;
         Bridge(Context ctx) { vib = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE); }
+
+        @JavascriptInterface
+        public String safeInsets() { return safeInsets; }
 
         @SuppressWarnings("deprecation")
         @JavascriptInterface

@@ -12,8 +12,25 @@ const canvas = document.getElementById('game');
 const ctx2d = canvas.getContext('2d');
 let H, fb, img, tableLayer, mat, TX, TY, UI;
 
+// Safe area (in CSS px) that must stay clear of the camera cutout / notch.
+// Browsers report it via env(safe-area-inset-*); the Android app reports
+// the display cutout itself, because WebView may not.
+function safeInsets() {
+  const cs = getComputedStyle(document.getElementById('safe-probe'));
+  const ins = { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0,
+    bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+  try {
+    const n = window.PixelPoolNative && JSON.parse(window.PixelPoolNative.safeInsets());
+    if (n) for (const k in ins) ins[k] = Math.max(ins[k], +n[k] || 0);
+  } catch (e) { /* not in the app */ }
+  return ins;
+}
+
 function layout() {
-  const asp = innerHeight / innerWidth;
+  const ins = safeInsets();
+  document.body.style.padding = `${ins.top}px ${ins.right}px ${ins.bottom}px ${ins.left}px`;
+  const availW = Math.max(1, innerWidth - ins.left - ins.right), availH = Math.max(1, innerHeight - ins.top - ins.bottom);
+  const asp = availH / availW;
   H = Math.round(Math.min(500, Math.max(444, W * asp)));
   canvas.width = W; canvas.height = H;
   fb = new FB(W, H);
@@ -23,7 +40,7 @@ function layout() {
   TY = HUD_T + Math.floor((H - HUD_T - HUD_B - (TL + 2 * RAIL)) / 2) + RAIL;
   renderTable(fb, TX, TY, mat);
   tableLayer = fb.u32.slice();
-  const s = Math.min(innerWidth / W, innerHeight / H);
+  const s = Math.min(availW / W, availH / H);
   canvas.style.width = Math.floor(W * s) + 'px';
   canvas.style.height = Math.floor(H * s) + 'px';
   const by = H - HUD_B;
