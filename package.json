@@ -1,0 +1,12 @@
+{
+  "name": "pixel-pool",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile pool game with a pixel-art + cel-shaded look. Zero dependencies.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test tests/*.test.mjs",
+    "icons": "node tools/make-icons.mjs"
+  }
+}

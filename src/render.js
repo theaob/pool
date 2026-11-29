@@ -1,0 +1,121 @@
+// Tiny software framebuffer: every pixel is placed by hand so the
+// game keeps a crisp pixel-art look (no canvas anti-aliasing).
+
+export function rgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+export class FB {
+  constructor(w, h) {
+    this.w = w;
+    this.h = h;
+    this.buf = new ArrayBuffer(w * h * 4);
+    this.u32 = new Uint32Array(this.buf);
+    this.u8 = new Uint8ClampedArray(this.buf);
+  }
+  clear(c) { this.u32.fill(c); }
+  px(x, y, c) {
+    x = Math.floor(x); y = Math.floor(y);
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    this.u32[y * this.w + x] = c;
+  }
+  rect(x, y, w, h, c) {
+    const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(this.w, Math.floor(x + w)), y1 = Math.min(this.h, Math.floor(y + h));
+    for (let j = y0; j < y1; j++) this.u32.fill(c, j * this.w + x0, j * this.w + x1);
+  }
+  // Rectangle outline.
+  box(x, y, w, h, c) {
+    this.rect(x, y, w, 1, c); this.rect(x, y + h - 1, w, 1, c);
+    this.rect(x, y, 1, h, c); this.rect(x + w - 1, y, 1, h, c);
+  }
+  circle(cx, cy, r, c) {
+    const r2 = r * r;
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+        if (dx * dx + dy * dy <= r2) this.px(x, y, c);
+      }
+  }
+  ring(cx, cy, r, c, dashed = false) {
+    for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++)
+      for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (Math.abs(d - r) < 0.5 && (!dashed || ((x + y) & 1))) this.px(x, y, c);
+      }
+  }
+  // Bresenham line; `dash` = [on, off] lengths.
+  line(x0, y0, x1, y1, c, dash = null, phase = 0) {
+    x0 = Math.floor(x0); y0 = Math.floor(y0); x1 = Math.floor(x1); y1 = Math.floor(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy, i = phase;
+    for (;;) {
+      if (!dash || (i % (dash[0] + dash[1])) < dash[0]) this.px(x0, y0, c);
+      i++;
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+}
+
+export const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16);
+export const bayer = (x, y) => BAYER4[(y & 3) * 4 + (x & 3)];
+
+// ---------------------------------------------------------------- font
+// Hand-made 3x5 (some glyphs wider) pixel font.
+const G = {
+  A: '010 101 111 101 101', B: '110 101 110 101 110', C: '011 100 100 100 011',
+  D: '110 101 101 101 110', E: '111 100 110 100 111', F: '111 100 110 100 100',
+  G: '011 100 101 101 011', H: '101 101 111 101 101', I: '111 010 010 010 111',
+  J: '001 001 001 101 010', K: '101 101 110 101 101', L: '100 100 100 100 111',
+  M: '10001 11011 10101 10001 10001', N: '1001 1101 1011 1001 1001',
+  O: '010 101 101 101 010', P: '110 101 110 100 100', Q: '010 101 101 110 011',
+  R: '110 101 110 101 101', S: '011 100 010 001 110', T: '111 010 010 010 010',
+  U: '101 101 101 101 111', V: '101 101 101 101 010', W: '10001 10001 10101 11011 10001',
+  X: '101 101 010 101 101', Y: '101 101 010 010 010', Z: '111 001 010 100 111',
+  0: '111 101 101 101 111', 1: '010 110 010 010 111', 2: '110 001 010 100 111',
+  3: '110 001 010 001 110', 4: '101 101 111 001 001', 5: '111 100 110 001 110',
+  6: '011 100 111 101 111', 7: '111 001 010 010 010', 8: '111 101 111 101 111',
+  9: '111 101 111 001 110', '!': '1 1 1 0 1', '.': '0 0 0 0 1', ':': '0 1 0 1 0',
+  '-': '000 000 111 000 000', ' ': '00 00 00 00 00', '/': '001 001 010 100 100',
+  '?': '110 001 010 000 010', "'": '1 1 0 0 0', '>': '100 010 001 010 100',
+  '<': '001 010 100 010 001', '+': '000 010 111 010 000', '%': '101 001 010 100 101',
+};
+const GLYPHS = {};
+for (const k in G) GLYPHS[k] = G[k].split(' ');
+
+export function textWidth(str, s = 1) {
+  let w = 0;
+  for (const ch of str.toUpperCase()) w += ((GLYPHS[ch] || GLYPHS['?'])[0].length + 1) * s;
+  return Math.max(0, w - s);
+}
+
+// Draws text with an optional 1px ink outline (cel style).
+export function drawText(fb, x, y, str, color, s = 1, outline = 0) {
+  x = Math.round(x); y = Math.round(y);
+  const plot = (cx, cy, c) => {
+    let gx = cx;
+    for (const ch of str.toUpperCase()) {
+      const g = GLYPHS[ch] || GLYPHS['?'];
+      for (let r = 0; r < 5; r++)
+        for (let q = 0; q < g[r].length; q++)
+          if (g[r][q] === '1') fb.rect(gx + q * s, cy + r * s, s, s, c);
+      gx += (g[0].length + 1) * s;
+    }
+  };
+  if (outline) {
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [1, 2], [-1, 2]])
+      plot(x + ox, y + oy, outline);
+  }
+  plot(x, y, color);
+}
+
+export function drawTextC(fb, cx, y, str, color, s = 1, outline = 0) {
+  drawText(fb, cx - Math.floor(textWidth(str, s) / 2), y, str, color, s, outline);
+}
