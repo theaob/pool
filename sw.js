@@ -1,5 +1,5 @@
 // Offline cache (cache-first, refreshed in the background).
-const CACHE = 'pixel-pool-v2';
+const CACHE = 'pixel-pool-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/main.js', 'src/render.js', 'src/palette.js', 'src/table.js', 'src/physics.js', 'src/rules.js',
   'src/ai.js', 'src/draw.js', 'src/audio.js'];

@@ -4,7 +4,7 @@ import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table
 import { Sim, STEP, rackBalls } from './physics.js';
 import { evaluateShot, legalTargets, groupOf, groupIds, other } from './rules.js';
 import { planShot, planPlacement, DIFFICULTY } from './ai.js';
-import { drawBall, drawShadow, drawCue } from './draw.js';
+import { drawBall, drawShadow, drawCue, drawChalk, tipColor } from './draw.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const W = 216, HUD_T = 26, HUD_B = 62;
@@ -45,8 +45,9 @@ function layout() {
   canvas.style.height = Math.floor(H * s) + 'px';
   const by = H - HUD_B;
   UI = {
-    spin: { cx: 24, cy: by + 36, r: 14 },
-    power: { x: 46, y: by + 22, w: 120, h: 26 },
+    spin: { cx: 21, cy: by + 36, r: 13 },
+    chalk: { x: 39, y: by + 22, w: 23, h: 26 },
+    power: { x: 66, y: by + 22, w: 101, h: 26 },
     wheel: { x: 172, y: by + 22, w: 38, h: 26 },
     menu: { x: W / 2 - 8, y: 5, w: 16, h: 14 },
   };
@@ -60,11 +61,19 @@ const G = {
   phase: 'aim', aim: -Math.PI / 2, power: 0, spinX: 0, spinY: 0,
   strikeT: 0, shotCtx: null, cpu: null, toasts: [], paused: false,
   winner: null, overReason: '', overT: 0, wheel: 0, time: 0, acc: 0,
-  demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(),
+  demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(), miscues: loadMiscues(),
+  chalkT: 0, chalkReturn: 'aim', dust: [],
 };
 function loadDifficulty() {
   try { const d = localStorage.getItem('pixelpool.difficulty'); if (DIFFICULTY[d]) return d; } catch (e) { /* no storage */ }
   return 'medium';
+}
+function loadMiscues() {
+  try { return localStorage.getItem('pixelpool.miscues') !== 'off'; } catch (e) { return true; }
+}
+function toggleMiscues() {
+  G.miscues = !G.miscues;
+  try { localStorage.setItem('pixelpool.miscues', G.miscues ? 'on' : 'off'); } catch (e) { /* no storage */ }
 }
 function setDifficulty(d) {
   G.difficulty = d;
@@ -88,6 +97,7 @@ function newGame(mode) {
     : mode === '2p'
       ? [{ name: 'P1', cpu: false, group: null }, { name: 'P2', cpu: false, group: null }]
       : [{ name: 'YOU', cpu: false, group: null }];
+  for (const p of G.players) p.chalk = 1;
   rackBalls(sim);
   G.scene = 'game'; G.current = 0; G.breakShot = true; G.ballInHand = true; G.kitchen = true;
   G.winner = null; G.paused = false; G.toasts = []; G.acc = 0;
@@ -110,11 +120,33 @@ function startTurn() {
   else G.phase = 'aim';
 }
 
+// Chalk: each shot wears the tip (spin wears it faster). Below 40% chalk the
+// cue can miscue: it slips off the ball, so the shot goes weak and off line.
+const MISCUE_BELOW = 0.4;
+function miscueRisk(chalk, spinX, spinY) {
+  if (chalk >= MISCUE_BELOW) return 0;
+  return (MISCUE_BELOW - chalk) / MISCUE_BELOW * (0.25 + 0.6 * Math.hypot(spinX, spinY));
+}
+
+function startChalk() {
+  G.chalkReturn = G.phase; G.phase = 'chalk'; G.chalkT = 0;
+  sfx.chalk();
+}
+
 function fire() {
   G.shotCtx = ctxFor();
   sim.resetShot();
-  sim.shoot(G.aim, G.power, G.spinX, G.spinY);
-  sfx.cue(G.power);
+  const p = G.players[G.current];
+  let aim = G.aim, power = G.power, spinX = G.spinX, spinY = G.spinY;
+  if (G.miscues && Math.random() < miscueRisk(p.chalk, spinX, spinY)) {
+    aim += (Math.random() - 0.5) * 0.3;
+    power *= 0.35 + Math.random() * 0.25;
+    spinX = spinY = 0;
+    toast('MISCUE! CHALK UP', C.red);
+    sfx.miscue();
+  } else sfx.cue(power);
+  p.chalk = Math.max(0, p.chalk - (0.1 + 0.15 * Math.hypot(G.spinX, G.spinY)) * (0.6 + 0.4 * G.power));
+  sim.shoot(aim, power, spinX, spinY);
   G.phase = 'moving'; G.ballInHand = false; G.acc = 0;
 }
 
@@ -188,11 +220,14 @@ const vibrate = ms => (window.PixelPoolNative ? window.PixelPoolNative.vibrate(m
 
 function update(dt) {
   G.time += dt;
+  for (const d of G.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; }
+  G.dust = G.dust.filter(d => d.life > 0);
   for (const t of G.toasts) t.t += dt;
   G.toasts = G.toasts.filter(t => t.t < t.dur);
   if (G.scene === 'title') return updateDemo(dt);
   if (G.paused) return;
   if (G.phase === 'moving') { stepSim(dt); if (!sim.moving()) endShot(); }
+  else if (G.phase === 'chalk') updateChalk(dt);
   else if (G.phase === 'strike') {
     G.strikeT += dt / 0.07;
     if (G.strikeT >= 1) fire();
@@ -200,8 +235,22 @@ function update(dt) {
   else if (G.phase === 'over') G.overT += dt;
 }
 
+function updateChalk(dt) {
+  G.chalkT += dt;
+  // blue chalk dust falling off the tip
+  const tip = cueTip();
+  if (G.chalkT < 0.6 && Math.random() < 0.6)
+    G.dust.push({ x: tip.x + (Math.random() - 0.5) * 4, y: tip.y + (Math.random() - 0.5) * 4, vx: (Math.random() - 0.5) * 10, vy: 6 + Math.random() * 10, life: 0.5 });
+  if (G.chalkT >= 0.7) { G.players[G.current].chalk = 1; G.phase = G.chalkReturn; }
+}
+
 function updateCpu(dt) {
   const c = G.cpu; c.t += dt;
+  if (c.stage === 'think' && !c.chalkChecked && c.t > 0.3) {
+    c.chalkChecked = true;
+    const D = DIFFICULTY[G.difficulty];
+    if (G.players[G.current].chalk < D.chalkAt && Math.random() >= D.chalkSkip) { startChalk(); return; }
+  }
   if (c.stage === 'think' && c.t > 0.6) {
     const ctx = ctxFor();
     if (G.ballInHand) {
@@ -272,6 +321,7 @@ canvas.addEventListener('pointerdown', e => {
   if (G.phase !== 'aim') return;
   canvas.setPointerCapture(e.pointerId);
   let role;
+  if (inRect(p, UI.chalk)) { startChalk(); return; }
   if (Math.hypot(p.x - UI.spin.cx, p.y - UI.spin.cy) <= UI.spin.r + 3) { role = { k: 'spin' }; setSpin(p); }
   else if (inRect(p, UI.power)) role = { k: 'power', x0: p.x };
   else if (inRect(p, UI.wheel)) role = { k: 'wheel', lx: p.x };
@@ -306,6 +356,7 @@ canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (G.scene !== 'game' || G.phase !== 'aim') return;
+  if (e.key === 'c' || e.key === 'C') return startChalk();
   if (e.key === 'ArrowLeft') G.aim -= e.shiftKey ? 0.002 : 0.02;
   if (e.key === 'ArrowRight') G.aim += e.shiftKey ? 0.002 : 0.02;
   if (e.key === 'ArrowUp') G.power = Math.min(1, G.power + 0.05);
@@ -369,13 +420,25 @@ function drawBalls() {
   for (const b of sim.balls) if (b.state === 'table') drawBall(fb, b.id, b.x + TX, b.y + TY, BR, b.m);
 }
 
-function drawStick() {
+// Screen position of the cue tip.
+function cueTip() {
   const c = sim.cue, dx = Math.cos(G.aim), dy = Math.sin(G.aim);
   let pull = 3 + G.power * 34;
   if (G.phase === 'strike') pull = Math.max(0, pull * (1 - G.strikeT));
-  const off = BR + 1 + pull;
-  const sx = G.spinX * 2.2; // tip offset hints at side english
-  drawCue(fb, mat, c.x + TX - dx * off - sx * dy, c.y + TY - dy * off + sx * dx, dx, dy);
+  if (G.phase === 'chalk') pull = 16; // lift the cue back to chalk it
+  const off = BR + 1 + pull, sx = G.spinX * 2.2; // tip offset hints at side english
+  return { x: c.x + TX - dx * off - sx * dy, y: c.y + TY - dy * off + sx * dx, dx, dy };
+}
+
+function drawStick() {
+  const t = cueTip(), p = G.players[G.current];
+  drawCue(fb, mat, t.x, t.y, t.dx, t.dy, 160, tipColor(p.chalk ?? 1));
+  for (const d of G.dust) fb.px(d.x, d.y, (d.x + d.y) & 1 ? C.white : 0xffff8c5c);
+  if (G.phase === 'chalk') {
+    // rub the cube back and forth over the tip
+    const k = Math.sin(G.chalkT * 26) * 2.5, nx = -t.dy, ny = t.dx;
+    drawChalk(fb, t.x + t.dx * 3 + nx * k, t.y + t.dy * 3 + ny * k, 7);
+  }
 }
 
 function panel(x, y, w, h, fill = C.hud) {
@@ -422,7 +485,8 @@ function drawTopHud() {
     if (!ids) { drawText(fb, i === 0 ? 6 : W - 6 - textWidth('OPEN'), 14, 'OPEN', C.dim); return; }
     const max = practice() ? 15 : 7;
     ids.slice(0, max).forEach((id, k) => {
-      const bx = i === 0 ? 7 + k * 7 : W - 7 - k * 7;
+      const step = practice() ? 6 : 7; // practice lists up to 15 balls: keep clear of the pause button
+      const bx = i === 0 ? 5 + k * step : W - 7 - k * step;
       drawBall(fb, id, bx, 17.5, 2.6);
     });
   });
@@ -447,9 +511,21 @@ function drawBottomHud() {
   fb.line(s.cx, s.cy - s.r + 3, s.cx, s.cy + s.r - 3, C.white, [1, 1]);
   const dx = s.cx + G.spinX * s.r, dy = s.cy + G.spinY * s.r;
   fb.circle(dx, dy, 3.2, C.ink); fb.circle(dx, dy, 2.2, C.red);
+  // chalk: cube icon + 4-segment meter; nags when low
+  const ch = UI.chalk, chalk = G.players[G.current].chalk ?? 1;
+  const low = chalk < MISCUE_BELOW, blink = low && Math.floor(G.time * 3) % 2;
+  drawTextC(fb, ch.x + ch.w / 2 + 1, y0 + 8, 'CHALK', active ? (low ? C.red : C.text) : C.dim);
+  fb.rect(ch.x, ch.y, ch.w, ch.h, C.ink);
+  fb.rect(ch.x + 1, ch.y + 1, ch.w - 2, ch.h - 2, blink && active ? C.red : C.hud2);
+  fb.rect(ch.x + 1, ch.y + 1, ch.w - 2, 1, C.dim);
+  drawChalk(fb, ch.x + ch.w / 2, ch.y + 10, 9);
+  for (let k = 0; k < 4; k++) {
+    const on = chalk > k / 4 + 0.01;
+    fb.rect(ch.x + 3 + k * 4.5, ch.y + ch.h - 6, 3, 3, on ? (low ? C.red : 0xffff8c5c) : C.ink);
+  }
   // power
   const p = UI.power;
-  drawText(fb, p.x, y0 + 8, 'POWER', lc);
+  drawText(fb, p.x + 5, y0 + 8, 'POWER', lc);
   drawText(fb, p.x + p.w - textWidth(Math.round(G.power * 100) + '%'), y0 + 8, Math.round(G.power * 100) + '%', G.power > 0 ? C.gold : C.dim);
   fb.rect(p.x, p.y, p.w, p.h, C.ink);
   fb.rect(p.x + 1, p.y + 1, p.w - 2, p.h - 2, C.hud2);
@@ -523,6 +599,7 @@ function drawTitle() {
   button(bx, by + 28, 110, 20, '2 PLAYERS', () => newGame('2p'));
   button(bx, by + 56, 110, 20, 'PRACTICE', () => newGame('practice'), C.green);
   button(bx, by + 84, 110, 20, isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim);
+  button(bx, by + 112, 110, 20, G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim);
   drawTextC(fb, W / 2, H - 14, 'AIM: TAP TABLE   SHOOT: DRAG POWER', C.dim, 1, C.ink);
 }
 
@@ -548,12 +625,13 @@ function drawDifficultyMenu(bx, by) {
 function drawPause() {
   drawOverlayDim();
   const bx = W / 2 - 55, by = Math.round(H * 0.35);
-  panel(bx - 10, by - 26, 130, 136);
+  panel(bx - 10, by - 26, 130, 164);
   drawTextC(fb, W / 2, by - 16, 'PAUSED', C.gold, 1);
   button(bx, by, 110, 20, 'RESUME', () => { G.paused = false; });
   button(bx, by + 28, 110, 20, 'RESTART', () => newGame(G.mode));
   button(bx, by + 56, 110, 20, isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim);
-  button(bx, by + 84, 110, 20, 'MAIN MENU', () => { G.scene = 'title'; G.paused = false; G.demoCtx = null; }, C.red);
+  button(bx, by + 84, 110, 20, G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim);
+  button(bx, by + 112, 110, 20, 'MAIN MENU', () => { G.scene = 'title'; G.paused = false; G.demoCtx = null; }, C.red);
 }
 
 function drawOver() {
@@ -572,7 +650,7 @@ function draw() {
   buttons = [];
   fb.u32.set(tableLayer);
   if (G.scene === 'game') {
-    const aiming = G.phase === 'aim' || G.phase === 'cpu' || G.phase === 'strike';
+    const aiming = G.phase === 'aim' || G.phase === 'cpu' || G.phase === 'strike' || G.phase === 'chalk';
     if (aiming && sim.cue.state === 'table') drawAim();
     drawBalls();
     if (aiming && G.ballInHand && G.phase === 'aim' && Math.floor(G.time * 3) % 2)

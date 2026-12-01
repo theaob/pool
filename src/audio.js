@@ -56,6 +56,20 @@ export const sfx = {
     tone('triangle', 1200, 500, 0.06, 0.2 + p * 0.4);
     noise(0.04, 0.2 + p * 0.3, 2000);
   },
+  chalk() {
+    if (!ctx || muted) return;
+    for (let i = 0; i < 4; i++) {
+      const t = ctx.currentTime + i * 0.13, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 2600 + i * 300; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.18, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      src.connect(f).connect(g).connect(master); src.start(t, Math.random() * 0.3); src.stop(t + 0.12);
+    }
+  },
+  miscue() {
+    if (!ctx || muted) return;
+    tone('square', 1900, 700, 0.07, 0.18);
+    noise(0.06, 0.3, 1500);
+  },
   ui() { if (ctx && !muted) tone('square', 660, 990, 0.06, 0.08); },
   foul() { if (ctx && !muted) { tone('square', 300, 150, 0.2, 0.1); tone('square', 220, 110, 0.25, 0.1, 0.15); } },
   win() {

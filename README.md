@@ -11,6 +11,8 @@ npm start            # python3 -m http.server 8080
 
 Modes: **VS CPU**, **2 PLAYERS** (pass the phone between players), **PRACTICE**.
 
+**Chalk:** every shot wears chalk off the cue tip, and shots with spin wear it faster. The meter on the CHALK button shows how much is left, and the tip itself fades from blue to bare leather. Below 40% the button turns red, and a shot may **miscue**: the cue slips, so the shot comes out weak and off line, and spin makes this much more likely. Tap CHALK to rub the cube on the tip and refill it. The CPU chalks up by itself (Easy sometimes forgets). To make chalk purely cosmetic, turn **MISCUES: OFF** on the title screen or in the pause menu.
+
 **CPU difficulty** (chosen after tapping VS CPU; the game remembers your choice):
 
 | Level | How it plays | Pots* | Balls per visit* |
@@ -27,6 +29,7 @@ Modes: **VS CPU**, **2 PLAYERS** (pass the phone between players), **PRACTICE**.
 | Fine aim | Drag the wooden **FINE** wheel | |
 | Power and shoot | Press **POWER**, drag right, release | ↑ ↓, Space |
 | Spin (english) | Tap the cue ball in **SPIN** (top = follow, bottom = draw) | |
+| Chalk the cue | Tap **CHALK** | C |
 | Ball in hand | Drag the cue ball (it blinks gold) | |
 
 ## Android

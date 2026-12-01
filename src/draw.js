@@ -72,7 +72,23 @@ const CUE = {
   butt: [rgb('#3f1912'), rgb('#6a2c1e'), rgb('#9a4428')], wrap: [rgb('#121218'), rgb('#2a2a36'), rgb('#4e4e62')],
   inlay: rgb('#ffd25a'),
 };
-export function drawCue(fb, mat, tx, ty, dx, dy, len = 160) {
+// Cue tip colour by how much chalk is left: blue -> faded -> bare leather.
+const TIP = [rgb('#a8784a'), rgb('#7d93b0'), rgb('#3a7bd5')];
+export const tipColor = chalk => TIP[chalk > 0.5 ? 2 : chalk > 0.2 ? 1 : 0];
+
+// Cel-shaded chalk cube (size ~7px) with the worn hollow on top.
+const CHALK = [rgb('#1d3a8a'), rgb('#2f5fd0'), rgb('#5c8cff')];
+export function drawChalk(fb, cx, cy, s = 7) {
+  const x0 = Math.round(cx - s / 2), y0 = Math.round(cy - s / 2);
+  fb.rect(x0 - 1, y0 - 1, s + 2, s + 2, C.ink);
+  fb.rect(x0, y0, s, s, CHALK[1]);
+  fb.rect(x0, y0, s, 1, CHALK[2]); fb.rect(x0, y0, 1, s, CHALK[2]);
+  fb.rect(x0 + s - 2, y0 + 1, 2, s - 1, CHALK[0]); fb.rect(x0 + 1, y0 + s - 2, s - 1, 2, CHALK[0]);
+  const h = Math.max(1, Math.floor(s / 3));
+  fb.rect(Math.round(cx - h / 2), Math.round(cy - h / 2), h, h, CHALK[0]);
+}
+
+export function drawCue(fb, mat, tx, ty, dx, dy, len = 160, tip = CUE.tip) {
   const bx = tx - dx * len, by = ty - dy * len;
   let nx = -dy, ny = dx;
   if (nx * L[0] + ny * L[1] < 0) { nx = -nx; ny = -ny; } // +n faces the light
@@ -92,8 +108,8 @@ export function drawCue(fb, mat, tx, ty, dx, dy, len = 160) {
         if (Math.abs(s) > w - 0.95) { fb.u32[i] = C.ink; continue; }
         const band = s / w > 0.3 ? 2 : s / w < -0.45 ? 0 : 1;
         let c;
-        if (t > 0.988) c = CUE.tip;
-        else if (t > 0.965) c = CUE.ferrule[band];
+        if (t > 0.982) c = tip;
+        else if (t > 0.96) c = CUE.ferrule[band];
         else if (t > 0.5) c = CUE.shaft[band];
         else if (t > 0.47) c = CUE.joint[band];
         else if (t > 0.3) c = (Math.floor(t * len) % 6 === 0 && band === 1) ? CUE.inlay : CUE.butt[band];

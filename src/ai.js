@@ -95,10 +95,12 @@ function scoreOutcome(sim, s, ctx, D) {
 //  safety:    considers defensive shots when nothing is on
 //  place:     ball-in-hand spots tried (more = better placement)
 //  breakPow:  break power
+//  chalkAt:   chalks the cue when the tip's chalk drops below this
+//  chalkSkip: chance it forgets to chalk anyway
 export const DIFFICULTY = {
-  easy: { label: 'EASY', aim: 0.036, power: 0.12, cands: 3, sim: false, leave: false, safety: false, place: 3, breakPow: 0.7, miss: 0.2 },
-  medium: { label: 'MEDIUM', aim: 0.022, power: 0.08, cands: 4, sim: true, leave: false, safety: false, place: 12, breakPow: 0.85, miss: 0 },
-  hard: { label: 'HARD', aim: 0.008, power: 0.04, cands: 7, sim: true, leave: true, safety: true, place: 70, breakPow: 0.95, miss: 0 },
+  easy: { label: 'EASY', aim: 0.036, power: 0.12, cands: 3, sim: false, leave: false, safety: false, place: 3, breakPow: 0.7, miss: 0.2, chalkAt: 0.3, chalkSkip: 0.5 },
+  medium: { label: 'MEDIUM', aim: 0.022, power: 0.08, cands: 4, sim: true, leave: false, safety: false, place: 12, breakPow: 0.85, miss: 0, chalkAt: 0.45, chalkSkip: 0 },
+  hard: { label: 'HARD', aim: 0.008, power: 0.04, cands: 7, sim: true, leave: true, safety: true, place: 70, breakPow: 0.95, miss: 0, chalkAt: 0.6, chalkSkip: 0 },
 };
 const level = d => (typeof d === 'string' ? DIFFICULTY[d] : d) || DIFFICULTY.hard;
 
