@@ -123,8 +123,14 @@ test('CPU difficulty levels are ordered: easy < medium < hard', () => {
     }
     return pots;
   };
-  const e = rate('easy'), m = rate('medium'), h = rate('hard');
-  assert.ok(e < m && m < h, `easy ${e}, medium ${m}, hard ${h} (out of 40)`);
+  // the AI's mistakes are random: seed them so the test is repeatable
+  const real = Math.random;
+  let seed = 12345;
+  Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  try {
+    const e = rate('easy'), m = rate('medium'), h = rate('hard');
+    assert.ok(e < m && m < h, `easy ${e}, medium ${m}, hard ${h} (out of 40)`);
+  } finally { Math.random = real; }
 });
 
 import { CHALLENGES, checkGoal } from '../src/challenges.js';
