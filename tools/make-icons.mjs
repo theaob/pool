@@ -14,6 +14,14 @@ for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
 fb.circle(19.5, 20.5, 11, C.feltShadow);
 const m = new Float64Array([1, 0, 0, 0, 0.94, -0.34, 0, 0.34, 0.94]);
 drawBall(fb, 8, 16, 16, 11, m);
+// the white number disc faces along the ball's local z axis: view (m[2], m[5], m[8])
+function eight(fb, x, y, r) {
+  const cx = Math.round(x + m[2] * r), cy = Math.round(y + m[5] * r * 1.05);
+  const rows = ['01110', '10001', '10001', '01110', '10001', '10001', '01110']; // pixel "8"
+  for (let j = 0; j < rows.length; j++) for (let i = 0; i < 5; i++)
+    if (rows[j][i] === '1') fb.px(cx - 2 + i, cy - 3 + j, C.ink);
+}
+eight(fb, 16, 16, 11);
 
 function crc32(buf) {
   let c, crc = ~0;
@@ -49,6 +57,7 @@ const dens = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 const fg = new FB(54, 54); // 108dp canvas, ball inside the 66dp safe zone
 fg.circle(30, 31, 14, C.feltShadow & 0x66ffffff);
 drawBall(fg, 8, 27, 27, 14, m);
+eight(fg, 27, 27, 14);
 for (const [d, s] of Object.entries(dens)) {
   const dir = new URL(`mipmap-${d}/`, res);
   mkdirSync(dir, { recursive: true });
