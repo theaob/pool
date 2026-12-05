@@ -1083,8 +1083,7 @@ function drawOnlineMenu(by) {
     ['BACK', () => { G.menu = 'main'; }, C.dim],
   ], by + 10, 30);
   const y = by + 10 + 4 * 30 + 2;
-  if (url) drawTextC(fb, W / 2, y, url.split('?')[0].replace(/^wss?:\/\//, '').slice(0, 34), C.dim, 1, C.ink);
-  else {
+  if (!url) {
     drawTextC(fb, W / 2, y, 'NO SERVER SET:', C.red, 1, C.ink);
     drawTextC(fb, W / 2, y + 11, 'SEE OPTIONS > ONLINE SERVER', C.dim, 1, C.ink);
   }
