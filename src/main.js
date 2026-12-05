@@ -1134,7 +1134,10 @@ function drawLobby() {
   if (O.state === 'error' || O.state === 'left') {
     drawTextC(fb, W / 2, y, 'OFFLINE', C.red, 2);
     drawTextC(fb, W / 2, y + 24, O.error, C.text);
-    if (O.error === 'NO SERVER SET' || O.error === "CAN'T REACH SERVER") {
+    if (O.error === 'ACCESS KEY NEEDED' || O.error === 'WRONG ACCESS KEY') {
+      drawTextC(fb, W / 2, y + 38, 'ENTER THE KEY IN', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'OPTIONS > ACCESS KEY', C.dim);
+    } else if (O.error === 'NO SERVER SET' || O.error === "CAN'T REACH SERVER") {
       drawTextC(fb, W / 2, y + 38, 'CHECK OPTIONS:', C.dim);
       drawTextC(fb, W / 2, y + 50, 'ONLINE SERVER', C.dim);
       drawTextC(fb, W / 2, y + 62, 'AND ACCESS KEY', C.dim);

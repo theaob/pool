@@ -191,14 +191,22 @@ export function startServer(port = 8080) {
     const key = req.headers['sec-websocket-key'];
     const url = new URL(req.url, 'http://x');
     if (url.pathname !== '/ws' || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
-    const refuse = code => { sock.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`); };
-    if (ACCESS_KEY && !sameSecret(url.searchParams.get('key') || '', ACCESS_KEY)) return refuse('401 Unauthorized');
-    if (ORIGINS.length && req.headers.origin && !ORIGINS.includes(req.headers.origin)) return refuse('403 Forbidden');
-    const ip = clientIp(req);
-    if (conns.size >= MAX_CONNS || (perIp.get(ip) || 0) >= MAX_PER_IP) return refuse('429 Too Many Requests');
+    const given = url.searchParams.get('key') || '', ip = clientIp(req);
+    let deny = '';
+    if (ACCESS_KEY && !sameSecret(given, ACCESS_KEY)) deny = given ? 'WRONG ACCESS KEY' : 'ACCESS KEY NEEDED';
+    else if (ORIGINS.length && req.headers.origin && !ORIGINS.includes(req.headers.origin)) deny = 'APP NOT ALLOWED';
+    else if (conns.size >= MAX_CONNS || (perIp.get(ip) || 0) >= MAX_PER_IP) deny = 'TOO MANY CONNECTIONS';
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    sock.on('error', () => {});
     sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
       `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    if (deny) { // tell the game why (a refused handshake only shows up as "failed")
+      const code = Buffer.alloc(2); code.writeUInt16BE(1008);
+      sock.write(frame(JSON.stringify({ t: 'error', msg: deny })));
+      sock.end(frame(code, 8));
+      setTimeout(() => sock.destroy(), 2000).unref();
+      return;
+    }
     const c = new Conn(sock, onMessage, cc => {
       conns.delete(cc); leave(cc);
       const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);

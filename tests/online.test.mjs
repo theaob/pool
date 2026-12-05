@@ -59,15 +59,17 @@ test('server: access key, origin check, code guessing and flood limits', async (
     env: { ...process.env, PORT: String(port), ACCESS_KEY: 's3cret', ALLOWED_ORIGINS: 'https://ok.example' },
   });
   await new Promise(r => proc.stdout.once('data', r));
-  const status = (key, origin) => new Promise(res => {
-    const ws = new WebSocket(`ws://localhost:${port}/ws${key ? '?key=' + key : ''}`, origin ? { headers: { Origin: origin } } : undefined);
-    ws.onopen = () => { ws.close(); res('open'); };
-    ws.onerror = () => res('refused');
+  // the server says why it refuses, then closes; an accepted client gets a room
+  const status = key => new Promise(res => {
+    const ws = new WebSocket(`ws://localhost:${port}/ws${key ? '?key=' + key : ''}`);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'create' }));
+    ws.onmessage = e => { const m = JSON.parse(e.data); ws.close(); res(m.t === 'error' ? m.msg : m.t); };
+    ws.onerror = () => res('failed');
   });
   try {
-    assert.equal(await status(''), 'refused');
-    assert.equal(await status('wrong'), 'refused');
-    assert.equal(await status('s3cret'), 'open');
+    assert.equal(await status(''), 'ACCESS KEY NEEDED');
+    assert.equal(await status('wrong'), 'WRONG ACCESS KEY');
+    assert.equal(await status('s3cret'), 'created');
     const url = `ws://localhost:${port}/ws?key=s3cret`;
     const a = await open(url);
     for (let i = 0; i < 10; i++) { a.put({ t: 'join', code: '0000' }); assert.equal((await a.next()).msg, 'NO SUCH GAME'); }
