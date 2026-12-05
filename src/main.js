@@ -11,7 +11,9 @@ import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
 import { Net, serverUrl, setServerUrl, setAccessKey, hasAccessKey } from './net.js';
 
-const W = 216, HUD_T = 26, HUD_B = 62;
+const BASE_W = 216, MIN_H = 444, MAX_H = 640, HUD_T = 26, HUD_B = 62;
+let W = BASE_W;
+let CW, CH, OX = 0, OY = 0; // canvas size and where the game sits in it (game pixels)
 const canvas = document.getElementById('game');
 const ctx2d = canvas.getContext('2d');
 let H, fb, img, tableLayer, mat, noMat, TX, TY, UI;
@@ -30,13 +32,24 @@ function safeInsets() {
   return ins;
 }
 
+// The canvas covers the whole screen. The game area is sized to the screen's
+// shape (216 px wide, taller on taller phones; wider on wide screens) and kept
+// clear of the camera cutout; the strips around it continue the HUD colour.
 function layout() {
   const ins = safeInsets();
-  document.body.style.padding = `${ins.top}px ${ins.right}px ${ins.bottom}px ${ins.left}px`;
-  const availW = Math.max(1, innerWidth - ins.left - ins.right), availH = Math.max(1, innerHeight - ins.top - ins.bottom);
-  const asp = availH / availW;
-  H = Math.round(Math.min(500, Math.max(444, W * asp)));
-  canvas.width = W; canvas.height = H;
+  document.body.style.padding = '0';
+  const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
+  const availW = Math.max(1, vw - ins.left - ins.right), availH = Math.max(1, vh - ins.top - ins.bottom);
+  let s = availW / BASE_W; // CSS px per game pixel
+  W = BASE_W; H = Math.round(availH / s);
+  if (H < MIN_H) { H = MIN_H; s = availH / MIN_H; W = Math.max(BASE_W, Math.floor(availW / s)); }
+  if (H > MAX_H) H = MAX_H; // extremely tall screens: centre it
+  CW = Math.max(W, Math.round(vw / s)); CH = Math.max(H, Math.round(vh / s));
+  OX = Math.min(CW - W, Math.max(0, Math.round(ins.left / s + (availW / s - W) / 2)));
+  OY = Math.min(CH - H, Math.max(0, Math.round(ins.top / s + (availH / s - H) / 2)));
+  canvas.width = CW; canvas.height = CH;
+  canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+  BX = Math.floor(W / 2) - 55;
   fb = new FB(W, H);
   img = new ImageData(fb.u8, W, H);
   mat = new Uint8Array(W * H);
@@ -44,15 +57,12 @@ function layout() {
   TX = Math.round((W - TW) / 2);
   TY = HUD_T + Math.floor((H - HUD_T - HUD_B - (TL + 2 * RAIL)) / 2) + RAIL;
   rebuildTable();
-  const s = Math.min(availW / W, availH / H);
-  canvas.style.width = Math.floor(W * s) + 'px';
-  canvas.style.height = Math.floor(H * s) + 'px';
-  const by = H - HUD_B;
+  const by = H - HUD_B, ux = Math.floor((W - BASE_W) / 2); // controls stay centred on wide screens
   UI = {
-    spin: { cx: 21, cy: by + 36, r: 13 },
-    chalk: { x: 39, y: by + 22, w: 23, h: 26 },
-    power: { x: 66, y: by + 22, w: 101, h: 26 },
-    wheel: { x: 172, y: by + 22, w: 38, h: 26 },
+    spin: { cx: ux + 21, cy: by + 36, r: 13 },
+    chalk: { x: ux + 39, y: by + 22, w: 23, h: 26 },
+    power: { x: ux + 66, y: by + 22, w: 101, h: 26 },
+    wheel: { x: ux + 172, y: by + 22, w: 38, h: 26 },
     menu: { x: W / 2 - 8, y: 5, w: 16, h: 14 },
   };
 }
@@ -555,7 +565,7 @@ function updateDemo(dt) {
 const pointers = new Map();
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  return { x: (e.clientX - r.left) * CW / r.width - OX, y: (e.clientY - r.top) * CH / r.height - OY };
 }
 const inRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 let buttons = []; // rebuilt each frame by overlay drawing
@@ -940,7 +950,7 @@ function goldTitle(text, cy, s) { // chunky logo lettering: always the 3x5 font
 }
 
 // ------------------------------------------------------------------ menus
-const BX = W / 2 - 55;
+let BX = BASE_W / 2 - 55;
 function menuButtons(list, y0, gap = 28) {
   list.forEach(([label, fn, col], k) => { if (label) button(BX, y0 + k * gap, 110, 20, label, fn, col); });
 }
@@ -1293,7 +1303,16 @@ function draw() {
     fb.rect(0, H - HUD_B, W, HUD_B, C.hud); fb.rect(0, H - HUD_B, W, 1, C.ink);
     if (G.scene === 'locker') drawLocker(); else drawTitle();
   }
-  ctx2d.putImageData(img, 0, 0);
+  // fill around the game area (cutout strip etc.) with the HUD colour
+  if (CW > W || CH > H) {
+    const c = C.hud;
+    ctx2d.fillStyle = `rgb(${c & 255},${(c >> 8) & 255},${(c >> 16) & 255})`;
+    if (OY > 0) ctx2d.fillRect(0, 0, CW, OY);
+    if (CH - OY - H > 0) ctx2d.fillRect(0, OY + H, CW, CH - OY - H);
+    if (OX > 0) ctx2d.fillRect(0, OY, OX, H);
+    if (CW - OX - W > 0) ctx2d.fillRect(OX + W, OY, CW - OX - W, H);
+  }
+  ctx2d.putImageData(img, OX, OY);
 }
 
 // ----------------------------------------------------------------- loop
