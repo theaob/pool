@@ -6,6 +6,10 @@ services:
     image: ghcr.io/theaob/pixel-pool:latest   # prebuilt; or build locally:
     build: ../..
     restart: unless-stopped
+    environment:
+      ACCESS_KEY: ${ACCESS_KEY:-}           # recommended: makes the server private
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      TRUST_PROXY: "1"                      # client IPs come from Caddy
   caddy:
     image: caddy:2
     restart: unless-stopped

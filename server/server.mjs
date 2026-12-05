@@ -1,6 +1,15 @@
 // Pixel Pool server: serves the game and relays online matches.
 // Zero dependencies (Node 18+). Run:  node server/server.mjs  [PORT=8080]
 //
+// Settings (environment variables, all optional):
+//   PORT             listen port (8080)
+//   ACCESS_KEY       if set, clients must connect to /ws?key=<ACCESS_KEY>
+//   ALLOWED_ORIGINS  comma-separated browser origins allowed to connect, e.g.
+//                    https://pool.example.com,https://appassets.pixelpool.local
+//   TRUST_PROXY      1 = take the client IP from X-Forwarded-For (only behind
+//                    your own reverse proxy, e.g. Caddy)
+//   MAX_CONN_PER_IP  simultaneous connections per IP (8)
+//
 // WebSocket endpoint /ws. Each match is a room with a 4-digit code:
 //   client -> {t:'create', name, game}         server -> {t:'created', code}
 //   client -> {t:'join', code, name}           both   -> {t:'start', seat, code, game, names}
@@ -16,7 +25,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVE = ['index.html', 'manifest.webmanifest', 'sw.js', 'src', 'icons'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css' };
-const MAX_MSG = 64 * 1024, MAX_ROOMS = 5000;
+const MAX_MSG = 64 * 1024, MAX_ROOMS = 5000, MAX_CONNS = 2000;
+const ENV = process.env;
+const ACCESS_KEY = ENV.ACCESS_KEY || '';
+const ORIGINS = (ENV.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+const TRUST_PROXY = ENV.TRUST_PROXY === '1';
+const MAX_PER_IP = +ENV.MAX_CONN_PER_IP || 8;
+const MSG_RATE = 40, MSG_BURST = 80;          // messages per second per connection
+const JOIN_FAILS = 10, JOIN_WINDOW = 60000;    // wrong codes per IP per minute
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'",
+};
 
 function serveStatic(req, res) {
   let rel;
@@ -24,10 +44,12 @@ function serveStatic(req, res) {
   catch (e) { res.writeHead(400).end(); return; }
   const file = path.resolve(ROOT, rel);
   const top = path.relative(ROOT, file).split(path.sep)[0];
-  if (!file.startsWith(ROOT + path.sep) || !SERVE.includes(top)) { res.writeHead(404).end('not found'); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SEC_HEADERS).end(); return; }
+  if (!file.startsWith(ROOT + path.sep) || !SERVE.includes(top)) { res.writeHead(404, SEC_HEADERS).end('not found'); return; }
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404).end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    if (err || !st.isFile()) { res.writeHead(404, SEC_HEADERS).end('not found'); return; }
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(file).pipe(res);
   });
 }
@@ -48,6 +70,7 @@ class Conn {
   constructor(sock, onMessage, onClose) {
     this.sock = sock; this.buf = Buffer.alloc(0); this.parts = []; this.open = true; this.alive = true;
     this.onMessage = onMessage; this.onClose = onClose;
+    this.tokens = MSG_BURST; this.last = Date.now();
     sock.setNoDelay(true);
     sock.on('data', d => this.data(d));
     sock.on('close', () => this.closed());
@@ -84,7 +107,10 @@ class Conn {
         if (fin) {
           const text = Buffer.concat(this.parts).toString('utf8'); this.parts = [];
           let msg; try { msg = JSON.parse(text); } catch (e) { continue; }
-          if (msg && typeof msg === 'object' && typeof msg.t === 'string') this.onMessage(this, msg);
+          const now = Date.now();
+          this.tokens = Math.min(MSG_BURST, this.tokens + (now - this.last) / 1000 * MSG_RATE); this.last = now;
+          if (--this.tokens < 0) return this.close(1008); // flooding
+          if (msg && typeof msg === 'object' && !Array.isArray(msg) && typeof msg.t === 'string') this.onMessage(this, msg);
         }
       }
     }
@@ -93,6 +119,8 @@ class Conn {
 
 // ---------------------------------------------------------------- rooms
 const rooms = new Map(); // code -> { players: [conn, conn?], game }
+const joinFails = new Map(); // ip -> { n, t }
+const perIp = new Map();     // ip -> open connections
 const clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8) || 'PLAYER';
 
 function newCode() {
@@ -120,8 +148,15 @@ function onMessage(conn, msg) {
     rooms.set(code, room); conn.room = room;
     conn.send({ t: 'created', code, game: room.game });
   } else if (msg.t === 'join') {
+    // slow down guessing of game codes
+    const now = Date.now(), f = joinFails.get(conn.ip) || { n: 0, t: now };
+    if (now - f.t > JOIN_WINDOW) { f.n = 0; f.t = now; }
+    if (f.n >= JOIN_FAILS) return conn.send({ t: 'error', msg: 'TOO MANY TRIES' });
     const room = rooms.get(String(msg.code));
-    if (!room || room.players.length !== 1 || room.players[0] === conn) return conn.send({ t: 'error', msg: 'NO SUCH GAME' });
+    if (!room || room.players.length !== 1 || room.players[0] === conn) {
+      f.n++; joinFails.set(conn.ip, f);
+      return conn.send({ t: 'error', msg: 'NO SUCH GAME' });
+    }
     leave(conn);
     room.players.push(conn); room.names.push(clean(msg.name)); conn.room = room;
     room.players.forEach((p, seat) => p.send({ t: 'start', seat, code: room.code, game: room.game, names: room.names }));
@@ -134,19 +169,39 @@ function onMessage(conn, msg) {
 }
 
 // ---------------------------------------------------------------- server
+function sameSecret(a, b) {
+  const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(x, y);
+}
+function clientIp(req) {
+  if (TRUST_PROXY) { const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(); if (f) return f; }
+  return req.socket.remoteAddress || '?';
+}
+
 export function startServer(port = 8080) {
   const conns = new Set();
   const server = http.createServer((req, res) => {
-    if (req.url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end(`ok ${rooms.size}`); return; }
+    if (req.url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
     serveStatic(req, res);
   });
   server.on('upgrade', (req, sock) => {
     const key = req.headers['sec-websocket-key'];
-    if (new URL(req.url, 'http://x').pathname !== '/ws' || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname !== '/ws' || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
+    const refuse = code => { sock.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`); };
+    if (ACCESS_KEY && !sameSecret(url.searchParams.get('key') || '', ACCESS_KEY)) return refuse('401 Unauthorized');
+    if (ORIGINS.length && req.headers.origin && !ORIGINS.includes(req.headers.origin)) return refuse('403 Forbidden');
+    const ip = clientIp(req);
+    if (conns.size >= MAX_CONNS || (perIp.get(ip) || 0) >= MAX_PER_IP) return refuse('429 Too Many Requests');
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
       `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    const c = new Conn(sock, onMessage, cc => { conns.delete(cc); leave(cc); });
+    const c = new Conn(sock, onMessage, cc => {
+      conns.delete(cc); leave(cc);
+      const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
+    });
+    c.ip = ip;
+    perIp.set(ip, (perIp.get(ip) || 0) + 1);
     conns.add(c);
   });
   // keepalive: drop connections that stop answering
@@ -156,6 +211,8 @@ export function startServer(port = 8080) {
       c.alive = false;
       c.sock.write(frame(Buffer.alloc(0), 9));
     }
+    const now = Date.now();
+    for (const [ip, f] of joinFails) if (now - f.t > JOIN_WINDOW) joinFails.delete(ip);
   }, 20000);
   server.on('close', () => clearInterval(ping));
   return new Promise(res => server.listen(port, () => res(server)));

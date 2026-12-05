@@ -52,10 +52,25 @@ The browser version connects to the server it was loaded from. Players on the sa
 You need a machine with a public address (a VPS, a home server with ports forwarded, ...) and, for the Android app, a domain name so it can use HTTPS. Pick one:
 
 - **Docker + HTTPS in one go:** `DOMAIN=pool.example.com docker compose -f server/deploy/docker-compose.yml up -d --build`. This runs the server and [Caddy](https://caddyserver.com), which fetches a Let's Encrypt certificate. Your domain's DNS must point at the machine and ports 80 and 443 must be open.
-- **Docker only:** `docker run -d --restart unless-stopped -p 8080:8080 ghcr.io/theaob/pixel-pool:latest` (prebuilt for amd64 and arm64 by `.github/workflows/docker.yml` on every push), or build it yourself with `docker build -t pixel-pool .`. Put your own HTTPS proxy in front.
+- **Docker only:** `docker run -d --restart unless-stopped -p 8080:8080 -e ACCESS_KEY=... ghcr.io/theaob/pixel-pool:latest`, or build it yourself with `docker build -t pixel-pool .`. Put your own HTTPS proxy in front. The prebuilt image (amd64 and arm64, built by `.github/workflows/docker.yml` on every push) is **private**: on the server, first run `docker login ghcr.io -u <github-user>` with a GitHub token that has only the `read:packages` scope.
 - **Plain Node 18+:** copy the repo to `/opt/pixel-pool`, install `server/deploy/pixel-pool.service` as a systemd unit, and put `server/deploy/Caddyfile` (or nginx with WebSocket upgrade headers) in front of it.
 
-Check it with `curl https://pool.example.com/healthz` (prints `ok` and the number of open rooms). The game itself is then also playable at `https://pool.example.com`.
+Check it with `curl https://pool.example.com/healthz` (prints `ok`). The game itself is then also playable at `https://pool.example.com`.
+
+#### Keeping the server private
+
+The source code in this repository is public, so the server's protection comes from its settings, not from keeping its code secret. Set these environment variables (in `/etc/pixel-pool.env` for systemd, or before `docker compose`):
+
+| Variable | Effect |
+|---|---|
+| `ACCESS_KEY` | **Recommended.** Only clients that connect to `/ws?key=<ACCESS_KEY>` get in; everyone else is refused. Generate one with `openssl rand -hex 16` |
+| `ALLOWED_ORIGINS` | Browser pages allowed to connect, e.g. `https://pool.example.com,https://appassets.pixelpool.local` (the second one is the Android app). Stops other websites from using your server |
+| `TRUST_PROXY=1` | Read client IPs from your reverse proxy (set already in the compose file and systemd unit). Don't set it if the server is exposed directly |
+| `MAX_CONN_PER_IP` | Simultaneous connections per IP (default 8) |
+
+Always on: 10 wrong game codes per IP per minute, then joining is blocked for that minute; connections that send more than 40 messages a second are dropped; messages are capped at 64 KB; the server only serves the game's own files; and pages are sent with strict security headers.
+
+Giving players the key: open the game once as `https://pool.example.com/?key=<ACCESS_KEY>` (the browser remembers it), or in the Android app enter `wss://pool.example.com/ws?key=<ACCESS_KEY>` in OPTIONS > ONLINE SERVER. Don't commit the key to `src/config.js` in this public repository. The key is never shown on screen, but anyone you give it to (or who takes apart an APK with it built in) can use it, so change it if it leaks.
 
 The Android app isn't loaded from a server, so it needs an address. Set `ONLINE_SERVER` in `src/config.js` before building (e.g. `'wss://pool.example.com/ws'`), or enter it in the game under **OPTIONS > ONLINE SERVER**. The app needs a secure `wss://` address (plain `ws://` is blocked inside the app).
 

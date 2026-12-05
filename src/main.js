@@ -992,7 +992,7 @@ function drawTitle() {
         ['ONLINE SERVER', askServer, C.dim],
         ['BACK', () => { G.menu = 'main'; }],
       ], by + 10, 30);
-      const u = serverUrl() || 'NOT SET';
+      const u = (serverUrl() || 'NOT SET').split('?')[0];
       drawTextC(fb, W / 2, by + 10 + 4 * 30 + 4, u.replace(/^wss?:\/\//, '').slice(0, 40), C.dim, 1, C.ink);
     },
   };
@@ -1005,7 +1005,9 @@ function askServer() {
   if (u === null || u === undefined) return;
   u = u.trim();
   if (u && !/^wss?:\/\//i.test(u)) u = (/^localhost|^\d/.test(u) ? 'ws://' : 'wss://') + u;
-  if (u && !/\/ws$/.test(u) && !/\/[^/]+$/.test(u.replace(/^wss?:\/\//, ''))) u += '/ws';
+  if (u && !/\/[^/]+$/.test(u.replace(/^wss?:\/\//, '').split('?')[0])) { // no path: add /ws before any ?key=
+    const [base, q] = u.split('?'); u = base + '/ws' + (q ? '?' + q : '');
+  }
   setServerUrl(u);
 }
 
@@ -1052,7 +1054,7 @@ function drawOnlineMenu(by) {
     ['BACK', () => { G.menu = 'main'; }, C.dim],
   ], by + 10, 30);
   const y = by + 10 + 4 * 30 + 2;
-  if (url) drawTextC(fb, W / 2, y, 'SERVER: ' + url.replace(/^wss?:\/\//, '').slice(0, 32), C.dim, 1, C.ink);
+  if (url) drawTextC(fb, W / 2, y, 'SERVER: ' + url.split('?')[0].replace(/^wss?:\/\//, '').slice(0, 32), C.dim, 1, C.ink);
   else {
     drawTextC(fb, W / 2, y, 'NO SERVER SET:', C.red, 1, C.ink);
     drawTextC(fb, W / 2, y + 9, 'SEE OPTIONS > ONLINE SERVER', C.dim, 1, C.ink);

@@ -7,7 +7,9 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/pixel-pool
 ExecStart=/usr/bin/node server/server.mjs
-Environment=PORT=8080
+Environment=PORT=8080 TRUST_PROXY=1
+# Private server: put ACCESS_KEY=... in this root-only file (chmod 600)
+EnvironmentFile=-/etc/pixel-pool.env
 User=www-data
 Restart=always
 RestartSec=2

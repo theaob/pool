@@ -51,3 +51,34 @@ test('items: buy, equip, achievement unlocks', async () => {
   assert.ok(owns('cue', 'gold'));
   assert.equal(useItem('cue', gold).ok, true);
 });
+
+test('server: access key, origin check, code guessing and flood limits', async () => {
+  const { spawn } = await import('node:child_process');
+  const port = 18000 + Math.floor(Math.random() * 1000);
+  const proc = spawn(process.execPath, ['server/server.mjs'], {
+    env: { ...process.env, PORT: String(port), ACCESS_KEY: 's3cret', ALLOWED_ORIGINS: 'https://ok.example' },
+  });
+  await new Promise(r => proc.stdout.once('data', r));
+  const status = (key, origin) => new Promise(res => {
+    const ws = new WebSocket(`ws://localhost:${port}/ws${key ? '?key=' + key : ''}`, origin ? { headers: { Origin: origin } } : undefined);
+    ws.onopen = () => { ws.close(); res('open'); };
+    ws.onerror = () => res('refused');
+  });
+  try {
+    assert.equal(await status(''), 'refused');
+    assert.equal(await status('wrong'), 'refused');
+    assert.equal(await status('s3cret'), 'open');
+    const url = `ws://localhost:${port}/ws?key=s3cret`;
+    const a = await open(url);
+    for (let i = 0; i < 10; i++) { a.put({ t: 'join', code: '0000' }); assert.equal((await a.next()).msg, 'NO SUCH GAME'); }
+    a.put({ t: 'join', code: '0000' });
+    assert.equal((await a.next()).msg, 'TOO MANY TRIES');
+    a.close();
+    const f = await open(url);
+    const closed = new Promise(r => { f.onclose = r; });
+    for (let i = 0; i < 500; i++) f.put({ t: 'aim' });
+    await closed; // flooding gets the connection dropped
+    const res = await fetch(`http://localhost:${port}/`);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  } finally { proc.kill(); }
+});
