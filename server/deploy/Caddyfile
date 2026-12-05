@@ -1,6 +1,6 @@
 # Caddy gets a Let's Encrypt certificate automatically and proxies HTTPS and
-# WebSockets (wss://) to the Node server. Replace the domain with yours; its
+# WebSockets (wss://) to the Node server. The domain's
 # DNS must point at this machine and ports 80/443 must be open.
-pool.example.com {
+pool.onurbaykal.com {
 	reverse_proxy localhost:8080
 }

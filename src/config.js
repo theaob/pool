@@ -1,5 +1,4 @@
 // Online multiplayer server (see server/server.mjs and the README).
-// Empty: use the server the page was loaded from (node server/server.mjs).
-// The Android app has no such origin, so set a full URL to play online there,
-// e.g. 'wss://pool.example.com/ws'. Players can also override it in OPTIONS.
-export const ONLINE_SERVER = '';
+// Used by the Android app. In a browser, the game always talks to the server
+// it was loaded from (node server/server.mjs). Players can also override it in OPTIONS.
+export const ONLINE_SERVER = 'wss://pool.onurbaykal.com/ws';

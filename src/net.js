@@ -15,12 +15,15 @@ function accessKey() {
 export function serverUrl() {
   let u = '';
   try { u = localStorage.getItem(KEY) || ''; } catch (e) { /* no storage */ }
-  u = u || ONLINE_SERVER;
+  // a page loaded from a server talks to that server; the app uses the config
   if (!u && (location.protocol === 'http:' || location.protocol === 'https:') && !location.host.endsWith('.pixelpool.local'))
     u = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  u = u || ONLINE_SERVER;
   const k = u && !/[?&]key=/.test(u) ? accessKey() : '';
   return k ? u + (u.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(k) : u;
 }
+export function setAccessKey(k) { try { if (k) localStorage.setItem(ACCESS, k); else localStorage.removeItem(ACCESS); } catch (e) { /* no storage */ } }
+export function hasAccessKey() { return !!accessKey(); }
 export function setServerUrl(u) { try { localStorage.setItem(KEY, u); } catch (e) { /* no storage */ } }
 
 export class Net {
