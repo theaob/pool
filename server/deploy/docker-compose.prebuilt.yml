@@ -1,0 +1,17 @@
+# Runs the prebuilt image behind a Cloudflare tunnel. Copy this file as
+# docker-compose.yml into any folder on the server, next to a .env file with:
+#   ACCESS_KEY=<openssl rand -hex 16>
+# Log in once (GitHub token with only read:packages):
+#   echo <TOKEN> | docker login ghcr.io -u theaob --password-stdin
+# Start / update:  docker compose pull && docker compose up -d
+# Tunnel: public hostname pool.onurbaykal.com -> HTTP localhost:8787
+services:
+  pixel-pool:
+    image: ghcr.io/theaob/pixel-pool:latest
+    container_name: pixel-pool
+    restart: unless-stopped
+    ports: ["127.0.0.1:8787:8080"]      # only reachable through the tunnel
+    environment:
+      ACCESS_KEY: ${ACCESS_KEY:?put ACCESS_KEY=... in .env}
+      ALLOWED_ORIGINS: https://pool.onurbaykal.com,https://appassets.pixelpool.local
+      TRUST_PROXY: cloudflare           # real player IPs from Cloudflare
