@@ -1,4 +1,4 @@
-package com.pixelpool.game;
+package com.onurbaykal.pool;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;

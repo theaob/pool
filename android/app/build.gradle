@@ -32,11 +32,11 @@ def ks = new Properties()
 if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
 
 android {
-    namespace 'com.pixelpool.game'
+    namespace 'com.onurbaykal.pool'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.pixelpool.game'
+        applicationId 'com.onurbaykal.pool'
         minSdk 24
         targetSdk 35
         versionCode 1
