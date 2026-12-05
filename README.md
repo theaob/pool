@@ -1,19 +1,59 @@
 # Pixel Pool
 
-A mobile-first 8-ball pool game with a **pixel-art** look and a **cel-shaded (toon)** look. It is plain HTML5 and ES modules with no dependencies and no build step, and it can be installed as a PWA.
+A mobile-first pool game (8-ball, 9-ball, time attack, trick shots, online play) with a **pixel-art** look and a **cel-shaded (toon)** look. It is plain HTML5 and ES modules with no dependencies and no build step, and it can be installed as a PWA.
 
 ## Play
 
 ```sh
-npm start            # python3 -m http.server 8080
+npm start            # node server/server.mjs (game + online play), port 8080 or $PORT
 # open http://localhost:8080 (on a phone: http://<your-ip>:8080)
 ```
 
-Modes: **VS CPU**, **2 PLAYERS** (pass the phone between players), **PRACTICE**.
+Any static file server also works for everything except online play.
 
-**Chalk:** every shot wears chalk off the cue tip, and shots with spin wear it faster. The meter on the CHALK button shows how much is left, and the tip itself fades from blue to bare leather. Below 40% the button turns red, and a shot may **miscue**: the cue slips, so the shot comes out weak and off line, and spin makes this much more likely. Tap CHALK to rub the cube on the tip and refill it. The CPU chalks up by itself (Easy sometimes forgets). To make chalk purely cosmetic, turn **MISCUES: OFF** on the title screen or in the pause menu.
+### Modes
 
-**CPU difficulty** (chosen after tapping VS CPU; the game remembers your choice):
+| Mode | What it is |
+|---|---|
+| **8-Ball** | Solids vs stripes, then the 8. VS CPU, 2 players on one phone, or online |
+| **9-Ball** | Always hit the lowest ball first; whoever pots the 9 on a legal shot wins (combos count). VS CPU, 2 players, or online |
+| **Time Attack** | Clear all 15 balls in any order as fast as you can. The clock starts on the break; each foul adds 10 seconds. Your best time is saved |
+| **Trick Shots** | 8 set-up shots (cut, kick, bank, combination, draw, side pocket, two in one...). Fewer tries earn more stars (1 try = 3 stars, 2-3 = 2, more = 1). Clearing one unlocks the next |
+| **Practice** | Clear the table alone, no fouls |
+
+### Coins and the Locker
+
+You earn coins for playing: wins vs CPU (20 / 40 / 80 by difficulty), online wins (60), time attack (more for faster runs and records), new trick shot stars (15 each), and a little for losses. Spend them in the **LOCKER** on cues, cloth colours, ball sets and chalk colours. Some items can't be bought, only earned:
+
+| Item | How to unlock |
+|---|---|
+| Golden cue | Beat the Hard CPU |
+| Shark cue | Win an online match |
+| Rose cloth | Clear all trick shots |
+| Retro balls | Time attack under 2:30 |
+| Gold dust chalk | Earn 12 trick shot stars |
+
+Every item is a palette swap, so everything keeps the pixel and cel-shaded look. Progress is saved in the browser's local storage.
+
+### Online play
+
+Tap **ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
+
+Online play needs the small relay server in `server/server.mjs`. It has no dependencies (Node 18+) and also serves the game:
+
+```sh
+PORT=8080 node server/server.mjs
+```
+
+The browser version connects to the server it was loaded from. Players on the same Wi-Fi can open `http://<your-ip>:8080`. To play over the internet, deploy the server anywhere that runs Node and supports WebSockets (put it behind HTTPS so it is `wss://`).
+
+The Android app isn't loaded from a server, so it needs an address. Set `ONLINE_SERVER` in `src/config.js` before building (e.g. `'wss://pool.example.com/ws'`), or enter it in the game under **OPTIONS > ONLINE SERVER**. The app needs a secure `wss://` address (plain `ws://` is blocked inside the app).
+
+How a match stays in sync: the physics is deterministic. The player who shoots sends the shot and the exact ball positions it started from; both phones simulate it; then the shooter's final positions are applied on both phones, so the two can never drift apart. The server only relays messages between the two players in a room.
+
+**Chalk:** every shot wears chalk off the cue tip, and shots with spin wear it faster. The meter on the CHALK button shows how much is left, and the tip itself fades from blue to bare leather. Below 40% the button turns red, and a shot may **miscue**: the cue slips, so the shot comes out weak and off line, and spin makes this much more likely. Tap CHALK to rub the cube on the tip and refill it. The CPU chalks up by itself (Easy sometimes forgets). To make chalk purely cosmetic, turn **MISCUES: OFF** in OPTIONS or in the pause menu.
+
+**CPU difficulty** (chosen after tapping VS CPU; the game remembers your choice). The CPU's cue also shows its level:
 
 | Level | How it plays | Pots* | Balls per visit* |
 |---|---|---|---|
@@ -72,10 +112,15 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/render.js` | Framebuffer, drawing primitives, pixel font |
 | `src/table.js` | Table geometry (cushions, jaws, pockets) and the pre-rendered table layer |
 | `src/physics.js` | Deterministic physics with fixed steps: time-of-impact ball contacts, cushions, spin, rolling orientation |
-| `src/rules.js` | 8-ball rules (fouls, groups, 8-ball win or loss, respot) |
+| `src/rules.js` | 8-ball, 9-ball and free-play (time attack) rules |
+| `src/challenges.js` | Trick shot layouts, goals and star ratings |
+| `src/items.js` | Locker items (palette swaps), buying, equipping, achievement unlocks |
+| `src/store.js` | Saved progress: coins, items, stats |
+| `src/net.js`, `src/config.js` | Online client and server address |
+| `server/server.mjs` | Static file server + WebSocket room relay for online play |
 | `src/ai.js` | CPU player: finds shots by geometry, then simulates each candidate with the physics to choose the best one; difficulty profiles |
 | `src/draw.js` | Cel-shaded balls, cue stick, shadows |
 | `src/audio.js` | Synthesized WebAudio sound effects |
 | `src/main.js` | Game loop, state machine, touch UI, HUD, menus |
 
-`npm test` runs the physics, rules and AI tests (`node --test`). `npm run icons` regenerates the app icons with the game's own ball renderer.
+`npm test` runs the physics, rules, AI, trick shot, item and server tests (`node --test`). Each trick shot is tested to be solvable. `npm run icons` regenerates the app icons with the game's own ball renderer.

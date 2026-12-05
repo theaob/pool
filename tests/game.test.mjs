@@ -126,3 +126,57 @@ test('CPU difficulty levels are ordered: easy < medium < hard', () => {
   const e = rate('easy'), m = rate('medium'), h = rate('hard');
   assert.ok(e < m && m < h, `easy ${e}, medium ${m}, hard ${h} (out of 40)`);
 });
+
+import { CHALLENGES, checkGoal } from '../src/challenges.js';
+import { setLayout, rackNine } from '../src/physics.js';
+import { evaluate9, evaluateFree, targetsFor } from '../src/rules.js';
+
+test('every trick shot is solvable, with a fair window around the solution', () => {
+  for (const ch of CHALLENGES) {
+    for (const da of [-0.15, 0, 0.15]) {           // degrees either side
+      const s = new Sim(); setLayout(s, ch.cue, ch.balls, () => 0.5);
+      const [deg, pw, sy] = ch.solution;
+      s.resetShot(); s.shoot((deg + da) * Math.PI / 180, pw, 0, sy); run(s);
+      assert.ok(checkGoal(ch, s.shot, s).ok, `${ch.id} at ${deg + da}deg`);
+    }
+  }
+});
+
+test('trick shot goals reject wrong outcomes', () => {
+  const ch = CHALLENGES.find(c => c.id === 'combo');
+  const s = new Sim(); setLayout(s, ch.cue, ch.balls);
+  assert.equal(checkGoal(ch, { pocketed: [5], firstHit: 5, railBalls: [], cueRailsFirst: 0 }, s).ok, false);
+  assert.equal(checkGoal(ch, { pocketed: [5, 0], firstHit: 1, railBalls: [], cueRailsFirst: 0 }, s).ok, false);
+  assert.equal(checkGoal(ch, { pocketed: [5], firstHit: 1, railBalls: [], cueRailsFirst: 0 }, s).ok, true);
+});
+
+test('9-ball: rack, lowest ball first, 9 wins, 9 on a foul is respotted', () => {
+  const s = new Sim(); rackNine(s, seeded(2));
+  assert.equal(s.balls.length, 10);
+  assert.equal(s.ball(1).y > s.ball(9).y, true);           // 1 at the apex (nearest the breaker)
+  const on = [0, 1, 2, 3, 9];
+  assert.deepEqual(targetsFor('9ball', on), [1]);
+  assert.equal(evaluate9({ current: 0, onTable: on }, { firstHit: 2, pocketed: [] }).foul, true);
+  assert.equal(evaluate9({ current: 0, onTable: on }, { firstHit: 1, pocketed: [9] }).winner, 0);   // combo on the 9
+  const f = evaluate9({ current: 1, onTable: on }, { firstHit: 3, pocketed: [9] });
+  assert.ok(f.foul && f.respot9 && f.winner === null);
+  assert.ok(evaluate9({ current: 0, onTable: on }, { firstHit: 1, pocketed: [2] }).keepTurn);
+});
+
+test('free rules (time attack): only scratches foul, empty table wins', () => {
+  assert.equal(evaluateFree({ current: 0, onTable: [0, 5, 8] }, { firstHit: 8, pocketed: [8] }).foul, false);
+  assert.equal(evaluateFree({ current: 0, onTable: [0, 5] }, { firstHit: 5, pocketed: [5] }).winner, 0);
+  assert.equal(evaluateFree({ current: 0, onTable: [0, 5] }, { firstHit: 5, pocketed: [0] }).foul, true);
+});
+
+test('AI plays 9-ball legally (hits the lowest ball)', () => {
+  let legal = 0;
+  for (let k = 0; k < 8; k++) {
+    const s = new Sim(); s.balls = [new Ball(0, 80, 260), new Ball(3, 40 + k * 10, 120), new Ball(5, 120, 80), new Ball(9, 60, 40)];
+    const ctx = { game: '9ball', groups: [null, null], current: 0, breakShot: false, onTable: [0, 3, 5, 9] };
+    const plan = planShot(s, ctx, 'medium');
+    s.resetShot(); s.shoot(plan.angle, plan.power, plan.spinX, plan.spinY); run(s);
+    if (s.shot.firstHit === 3) legal++;
+  }
+  assert.ok(legal >= 7, `legal first hits ${legal}/8`);
+});

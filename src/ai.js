@@ -2,7 +2,7 @@
 // candidate shots to pick the best outcome.
 import { BR, TW, TL, HEAD_Y, FOOT_Y, pockets } from './table.js';
 import { STEP } from './physics.js';
-import { evaluateShot, legalTargets, groupOf } from './rules.js';
+import { evaluate, targetsFor, groupOf } from './rules.js';
 
 function segClear(sim, ax, ay, bx, by, ignore) {
   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
@@ -66,7 +66,7 @@ function simulate(sim, c) {
 function onTableIds(sim) { return sim.balls.filter(b => b.state === 'table').map(b => b.id); }
 
 function scoreOutcome(sim, s, ctx, D) {
-  const r = evaluateShot(ctx, s.shot);
+  const r = evaluate(ctx, s.shot);
   if (r.winner === ctx.current) return 10000;
   if (r.winner !== null) return -10000;
   let sc = 0;
@@ -76,12 +76,12 @@ function scoreOutcome(sim, s, ctx, D) {
     if (!D.leave) return sc;
     // leave: how many shots will we have next?
     const g = r.assign || ctx.groups[ctx.current];
-    const next = geometricShots(s, legalTargets(onTableIds(s), g));
+    const next = geometricShots(s, targetsFor(ctx.game, onTableIds(s), g));
     sc += Math.min(4, next.length) * 25 + (next[0] ? next[0].score * 0.5 : -40);
   } else if (!r.foul && D.safety) {
     // safety value: fewer good shots for the opponent is better
     const og = ctx.groups[1 - ctx.current];
-    const opp = geometricShots(s, legalTargets(onTableIds(s), og));
+    const opp = geometricShots(s, targetsFor(ctx.game, onTableIds(s), og));
     sc -= Math.min(4, opp.length) * 30 + (opp[0] ? opp[0].score * 0.6 : 0);
   }
   return sc;
@@ -113,7 +113,7 @@ export function planShot(sim, ctx, difficulty = 'hard') {
     const apex = sim.balls.reduce((a, b) => (b.id && b.state === 'table' && b.y > a.y ? b : a), { y: -1, x: TW / 2 });
     return { angle: Math.atan2(apex.y - cue.y, apex.x - cue.x) + gauss() * D.aim * 0.5, power: D.breakPow, spinX: 0, spinY: 0 };
   }
-  const targets = legalTargets(onTableIds(sim), ctx.groups[ctx.current]);
+  const targets = targetsFor(ctx.game, onTableIds(sim), ctx.groups[ctx.current]);
   const cands = geometricShots(sim, targets).slice(0, D.cands);
   // straight hits on each legal ball: the fallback when nothing is pottable
   const direct = [];
@@ -157,7 +157,7 @@ export function planShot(sim, ctx, difficulty = 'hard') {
 // Ball in hand: try spots and keep the one with the best available shot.
 export function planPlacement(sim, ctx, kitchen, difficulty = 'hard') {
   const D = level(difficulty);
-  const targets = legalTargets(onTableIds(sim), ctx.groups[ctx.current]);
+  const targets = targetsFor(ctx.game, onTableIds(sim), ctx.groups[ctx.current]);
   let best = null, bestScore = -Infinity;
   for (let i = 0, tries = 0; i < D.place && tries < 400; tries++) {
     const x = BR + 1 + Math.random() * (TW - 2 * BR - 2);

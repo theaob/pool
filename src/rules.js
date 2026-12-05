@@ -60,3 +60,54 @@ export function evaluateShot(ctx, shot) {
   if (practice) res.keepTurn = true;
   return res;
 }
+
+// ------------------------------------------------------------------ 9-ball
+// Hit the lowest numbered ball first; pocketing the 9 on a legal shot wins
+// (combinations count). A 9 pocketed on a foul is respotted.
+export const lowestBall = onTable => {
+  const ids = onTable.filter(id => id > 0);
+  return ids.length ? Math.min(...ids) : null;
+};
+
+export function evaluate9(ctx, shot) {
+  const { current, onTable } = ctx;
+  const scratch = shot.pocketed.includes(0);
+  const balls = shot.pocketed.filter(id => id !== 0);
+  const lowest = lowestBall(onTable);
+  const res = { foul: false, reason: '', keepTurn: false, winner: null, assign: null, respot9: false, scratch };
+  if (shot.firstHit === null) { res.foul = true; res.reason = 'NO BALL HIT'; }
+  else if (shot.firstHit !== lowest) { res.foul = true; res.reason = `HIT THE ${lowest} FIRST`; }
+  if (scratch) { res.foul = true; res.reason = 'SCRATCH'; }
+  if (balls.includes(9)) {
+    if (!res.foul) { res.winner = current; return res; }
+    res.respot9 = true;
+  }
+  res.keepTurn = !res.foul && balls.some(id => id !== 9);
+  return res;
+}
+
+// ------------------------------------------------------- free (time attack)
+// Any ball, any order. Only scratches and missing everything are fouls.
+export function evaluateFree(ctx, shot) {
+  const scratch = shot.pocketed.includes(0);
+  const res = { foul: false, reason: '', keepTurn: true, winner: null, assign: null, scratch };
+  if (shot.firstHit === null) { res.foul = true; res.reason = 'NO BALL HIT'; }
+  if (scratch) { res.foul = true; res.reason = 'SCRATCH'; }
+  const left = ctx.onTable.filter(id => id !== 0 && !shot.pocketed.includes(id));
+  if (!left.length) res.winner = ctx.current;
+  return res;
+}
+
+// Rules dispatch by game type: '8ball' (default), '9ball', 'free'.
+export function evaluate(ctx, shot) {
+  if (ctx.game === '9ball') return evaluate9(ctx, shot);
+  if (ctx.game === 'free') return evaluateFree(ctx, shot);
+  return evaluateShot(ctx, shot);
+}
+
+// Balls the player may legally hit first.
+export function targetsFor(game, onTable, group) {
+  if (game === '9ball') { const l = lowestBall(onTable); return l === null ? [] : [l]; }
+  if (game === 'free') return onTable.filter(id => id !== 0);
+  return legalTargets(onTable, group);
+}

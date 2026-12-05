@@ -18,6 +18,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
             return v.onApplyWindowInsets(insets);
         });
         web.setWebViewClient(new AssetClient(getAssets()));
+        web.setWebChromeClient(new WebChromeClient()); // shows prompt() for the server address
         setContentView(web);
         hideSystemBars();
 

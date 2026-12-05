@@ -8,7 +8,10 @@ import { rgb } from './render.js';
 const L = (() => { const v = [-0.45, -0.55, 0.7], l = Math.hypot(...v); return v.map(x => x / l); })();
 const IDENT = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const RED = [rgb('#8f1f2a'), rgb('#d83a3a'), rgb('#ff6a5a')];
-const SHADOW_OF = { [M.FELT]: C.feltShadow, [M.RUBBER]: C.rubberShadow, [M.WOOD]: C.woodShadow };
+// read the palette at draw time: cloth items change the felt shadow colours
+const SHADOW_OF = {
+  get [M.FELT]() { return C.feltShadow; }, get [M.RUBBER]() { return C.rubberShadow; }, get [M.WOOD]() { return C.woodShadow; },
+};
 
 export function drawShadow(fb, mat, x, y, r) {
   const cx = x + 1.3, cy = y + 2;
@@ -65,8 +68,8 @@ export function drawBall(fb, id, x, y, r, m = IDENT, dark = 0, noInk = false) {
   }
 }
 
-// Cue stick: tip at (tx,ty), pointing along (dx,dy).
-const CUE = {
+// Cue stick: tip at (tx,ty), pointing along (dx,dy). Styles come from items.js.
+export const CUE = {
   tip: rgb('#3a7bd5'), ferrule: [rgb('#b8b0b8'), rgb('#ece6da'), rgb('#fffaf0')],
   shaft: [rgb('#9a6a3a'), rgb('#d2a466'), rgb('#f0d39a')], joint: [rgb('#7c7c90'), rgb('#c8c8d8'), rgb('#ffffff')],
   butt: [rgb('#3f1912'), rgb('#6a2c1e'), rgb('#9a4428')], wrap: [rgb('#121218'), rgb('#2a2a36'), rgb('#4e4e62')],
@@ -74,6 +77,12 @@ const CUE = {
 };
 // Cue tip colour by how much chalk is left: blue -> faded -> bare leather.
 const TIP = [rgb('#a8784a'), rgb('#7d93b0'), rgb('#3a7bd5')];
+// Chalk colour (from the equipped chalk item): cube tones + fresh tip colour.
+export function setChalkTones(tones, tipFresh, tipFaded) {
+  for (let i = 0; i < 3; i++) CHALK[i] = tones[i];
+  TIP[2] = tipFresh; TIP[1] = tipFaded;
+}
+export const chalkDust = () => CHALK[2];
 export const tipColor = chalk => TIP[chalk > 0.5 ? 2 : chalk > 0.2 ? 1 : 0];
 
 // Cel-shaded chalk cube (size ~7px) with the worn hollow on top.
@@ -88,7 +97,7 @@ export function drawChalk(fb, cx, cy, s = 7) {
   fb.rect(Math.round(cx - h / 2), Math.round(cy - h / 2), h, h, CHALK[0]);
 }
 
-export function drawCue(fb, mat, tx, ty, dx, dy, len = 160, tip = CUE.tip) {
+export function drawCue(fb, mat, tx, ty, dx, dy, len = 160, tip = CUE.tip, style = CUE) {
   const bx = tx - dx * len, by = ty - dy * len;
   let nx = -dy, ny = dx;
   if (nx * L[0] + ny * L[1] < 0) { nx = -nx; ny = -ny; } // +n faces the light
@@ -109,12 +118,12 @@ export function drawCue(fb, mat, tx, ty, dx, dy, len = 160, tip = CUE.tip) {
         const band = s / w > 0.3 ? 2 : s / w < -0.45 ? 0 : 1;
         let c;
         if (t > 0.982) c = tip;
-        else if (t > 0.96) c = CUE.ferrule[band];
-        else if (t > 0.5) c = CUE.shaft[band];
-        else if (t > 0.47) c = CUE.joint[band];
-        else if (t > 0.3) c = (Math.floor(t * len) % 6 === 0 && band === 1) ? CUE.inlay : CUE.butt[band];
-        else if (t > 0.07) c = ((Math.floor(t * len) + (s > 0 ? 1 : 0)) & 1) ? CUE.wrap[band] : CUE.wrap[Math.max(0, band - 1)];
-        else c = CUE.butt[band];
+        else if (t > 0.96) c = style.ferrule[band];
+        else if (t > 0.5) c = style.shaft[band];
+        else if (t > 0.47) c = style.joint[band];
+        else if (t > 0.3) c = (Math.floor(t * len) % 6 === 0 && band === 1) ? style.inlay : style.butt[band];
+        else if (t > 0.07) c = ((Math.floor(t * len) + (s > 0 ? 1 : 0)) & 1) ? style.wrap[band] : style.wrap[Math.max(0, band - 1)];
+        else c = style.butt[band];
         fb.u32[i] = c;
       }
   };

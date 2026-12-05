@@ -55,7 +55,7 @@ export class Sim {
   get cue() { return this.balls[0]; }
   ball(id) { return this.balls.find(b => b.id === id); }
   resetShot() {
-    this.shot = { firstHit: null, pocketed: [], rails: 0, railAfterHit: false };
+    this.shot = { firstHit: null, pocketed: [], rails: 0, railAfterHit: false, cueRailsFirst: 0, railBalls: [] };
     this.events = [];
   }
   clone() {
@@ -181,6 +181,8 @@ export class Sim {
           }
           shot.rails++;
           if (shot.firstHit !== null) shot.railAfterHit = true;
+          else if (b.id === 0) shot.cueRailsFirst++; // kick: cue hit a rail before any ball
+          if (b.id !== 0 && !shot.railBalls.includes(b.id)) shot.railBalls.push(b.id); // banks
           ev.push({ t: 'rail', v: -vn });
         }
       }
@@ -229,4 +231,41 @@ export function rackBalls(sim, rand = Math.random) {
       rotate(b.m, 1, 0, rand() * 6.28); rotate(b.m, 0, 1, rand() * 6.28);
       sim.balls.push(b);
     }
+}
+
+// 9-ball diamond rack: 1 at the apex, 9 in the middle, the rest random.
+export function rackNine(sim, rand = Math.random) {
+  const ids = [2, 3, 4, 5, 6, 7, 8];
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const rows = [[1], [ids[0], ids[1]], [ids[2], 9, ids[3]], [ids[4], ids[5]], [ids[6]]];
+  sim.balls = [new Ball(0, TW / 2, TL * 0.75 + 30)];
+  const gap = 2 * BR + 0.15, dy = gap * Math.sin(Math.PI / 3);
+  rows.forEach((row, r) => row.forEach((id, j) => {
+    const b = new Ball(id, TW / 2 + (j - (row.length - 1) / 2) * gap, TL * 0.25 - r * dy);
+    rotate(b.m, 1, 0, rand() * 6.28); rotate(b.m, 0, 1, rand() * 6.28);
+    sim.balls.push(b);
+  }));
+}
+
+// Set an explicit layout: cue [x, y] and balls [[id, x, y], ...].
+export function setLayout(sim, cue, balls, rand = Math.random) {
+  sim.balls = [new Ball(0, cue[0], cue[1])];
+  for (const [id, x, y] of balls) {
+    const b = new Ball(id, x, y);
+    rotate(b.m, 1, 0, rand() * 6.28); rotate(b.m, 0, 1, rand() * 6.28);
+    sim.balls.push(b);
+  }
+}
+
+// Positions/states snapshot (used to sync online games).
+export function snapshot(sim) {
+  return sim.balls.map(b => [b.id, +b.x.toFixed(3), +b.y.toFixed(3), b.state === 'table' ? 1 : 0]);
+}
+export function applySnapshot(sim, snap) {
+  for (const [id, x, y, on] of snap) {
+    const b = sim.ball(id);
+    if (!b) continue;
+    b.x = x; b.y = y; b.vx = b.vy = 0;
+    if (on) { b.state = 'table'; b.sink = 0; b.pocket = null; } else if (b.state !== 'off') { b.state = 'off'; }
+  }
 }
