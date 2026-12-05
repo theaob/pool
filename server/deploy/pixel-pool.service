@@ -1,0 +1,19 @@
+# systemd unit: copy to /etc/systemd/system/pixel-pool.service, adjust
+# WorkingDirectory/User, then: systemctl enable --now pixel-pool
+[Unit]
+Description=Pixel Pool game + online server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/pixel-pool
+ExecStart=/usr/bin/node server/server.mjs
+Environment=PORT=8080
+User=www-data
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

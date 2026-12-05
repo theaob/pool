@@ -136,7 +136,10 @@ function onMessage(conn, msg) {
 // ---------------------------------------------------------------- server
 export function startServer(port = 8080) {
   const conns = new Set();
-  const server = http.createServer(serveStatic);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end(`ok ${rooms.size}`); return; }
+    serveStatic(req, res);
+  });
   server.on('upgrade', (req, sock) => {
     const key = req.headers['sec-websocket-key'];
     if (new URL(req.url, 'http://x').pathname !== '/ws' || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }

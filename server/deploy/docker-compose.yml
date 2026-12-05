@@ -1,0 +1,15 @@
+# docker compose -f server/deploy/docker-compose.yml up -d --build
+# Starts the game server and Caddy (HTTPS + wss). Set DOMAIN first:
+#   DOMAIN=pool.example.com docker compose -f server/deploy/docker-compose.yml up -d --build
+services:
+  pool:
+    build: ../..
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN} --to pool:8080
+    volumes: [caddy_data:/data]
+volumes:
+  caddy_data:

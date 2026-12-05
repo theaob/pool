@@ -47,6 +47,16 @@ PORT=8080 node server/server.mjs
 
 The browser version connects to the server it was loaded from. Players on the same Wi-Fi can open `http://<your-ip>:8080`. To play over the internet, deploy the server anywhere that runs Node and supports WebSockets (put it behind HTTPS so it is `wss://`).
 
+#### Hosting the server
+
+You need a machine with a public address (a VPS, a home server with ports forwarded, ...) and, for the Android app, a domain name so it can use HTTPS. Pick one:
+
+- **Docker + HTTPS in one go:** `DOMAIN=pool.example.com docker compose -f server/deploy/docker-compose.yml up -d --build`. This runs the server and [Caddy](https://caddyserver.com), which fetches a Let's Encrypt certificate. Your domain's DNS must point at the machine and ports 80 and 443 must be open.
+- **Docker only:** `docker build -t pixel-pool . && docker run -d --restart unless-stopped -p 8080:8080 pixel-pool`, behind your own HTTPS proxy.
+- **Plain Node 18+:** copy the repo to `/opt/pixel-pool`, install `server/deploy/pixel-pool.service` as a systemd unit, and put `server/deploy/Caddyfile` (or nginx with WebSocket upgrade headers) in front of it.
+
+Check it with `curl https://pool.example.com/healthz` (prints `ok` and the number of open rooms). The game itself is then also playable at `https://pool.example.com`.
+
 The Android app isn't loaded from a server, so it needs an address. Set `ONLINE_SERVER` in `src/config.js` before building (e.g. `'wss://pool.example.com/ws'`), or enter it in the game under **OPTIONS > ONLINE SERVER**. The app needs a secure `wss://` address (plain `ws://` is blocked inside the app).
 
 How a match stays in sync: the physics is deterministic. The player who shoots sends the shot and the exact ball positions it started from; both phones simulate it; then the shooter's final positions are applied on both phones, so the two can never drift apart. The server only relays messages between the two players in a room.
