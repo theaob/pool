@@ -7,7 +7,9 @@
 //   ALLOWED_ORIGINS  comma-separated browser origins allowed to connect, e.g.
 //                    https://pool.example.com,https://appassets.pixelpool.local
 //   TRUST_PROXY      1 = take the client IP from X-Forwarded-For (only behind
-//                    your own reverse proxy, e.g. Caddy)
+//                    your own reverse proxy, e.g. Caddy);
+//                    cloudflare = from CF-Connecting-IP (behind a Cloudflare
+//                    tunnel; don't expose the port any other way)
 //   MAX_CONN_PER_IP  simultaneous connections per IP (8)
 //
 // WebSocket endpoint /ws. Each match is a room with a 4-digit code:
@@ -29,7 +31,7 @@ const MAX_MSG = 64 * 1024, MAX_ROOMS = 5000, MAX_CONNS = 2000;
 const ENV = process.env;
 const ACCESS_KEY = ENV.ACCESS_KEY || '';
 const ORIGINS = (ENV.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
-const TRUST_PROXY = ENV.TRUST_PROXY === '1';
+const TRUST_PROXY = ENV.TRUST_PROXY === 'cloudflare' ? 'cf' : ENV.TRUST_PROXY === '1';
 const MAX_PER_IP = +ENV.MAX_CONN_PER_IP || 8;
 const MSG_RATE = 40, MSG_BURST = 80;          // messages per second per connection
 const JOIN_FAILS = 10, JOIN_WINDOW = 60000;    // wrong codes per IP per minute
@@ -174,7 +176,8 @@ function sameSecret(a, b) {
   return crypto.timingSafeEqual(x, y);
 }
 function clientIp(req) {
-  if (TRUST_PROXY) { const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(); if (f) return f; }
+  if (TRUST_PROXY === 'cf') { const f = String(req.headers['cf-connecting-ip'] || '').trim(); if (f) return f; }
+  else if (TRUST_PROXY) { const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(); if (f) return f; }
   return req.socket.remoteAddress || '?';
 }
 
