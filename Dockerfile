@@ -1,7 +1,7 @@
-# Pixel Pool server: serves the game and relays online matches.
+# The AoB's Pixel Pool server: serves the game and relays online matches.
 FROM node:22-alpine
 LABEL org.opencontainers.image.source="https://github.com/theaob/pool" \
-      org.opencontainers.image.description="Pixel Pool game + online multiplayer server"
+      org.opencontainers.image.description="The AoB's Pixel Pool game + online multiplayer server"
 WORKDIR /app
 COPY index.html manifest.webmanifest sw.js package.json ./
 COPY src ./src

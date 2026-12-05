@@ -951,10 +951,11 @@ function drawTitle() {
   const big = ['main', 'play', 'opp', 'cpu', 'online', 'options'].includes(G.menu);
   if (big) {
     const cy = Math.round(H * 0.13);
+    drawTextC(fb, W / 2, cy - 21, "THE AOB'S", C.white, 2, C.ink);
     goldTitle('PIXEL', cy, 6);
     goldTitle('POOL', cy + 38, 6);
     drawTextC(fb, W / 2, cy + 80, 'A CEL-SHADED POOL GAME', C.text, 1, C.ink);
-  } else goldTitle('PIXEL POOL', 22, 2);
+  } else goldTitle("THE AOB'S PIXEL POOL", 22, 2);
   coinsLabel(W - 6, 6);
   const by = Math.round(H * 0.13) + 100;
   const M = {

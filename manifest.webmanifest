@@ -1,6 +1,6 @@
 {
-  "name": "Pixel Pool",
-  "short_name": "Pixel Pool",
+  "name": "The AoB's Pixel Pool",
+  "short_name": "AoB's Pool",
   "description": "A pixel-art, cel-shaded 8-ball pool game.",
   "start_url": ".",
   "display": "fullscreen",

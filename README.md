@@ -1,4 +1,4 @@
-# Pixel Pool
+# The AoB's Pixel Pool
 
 A mobile-first pool game (8-ball, 9-ball, time attack, trick shots, online play) with a **pixel-art** look and a **cel-shaded (toon)** look. It is plain HTML5 and ES modules with no dependencies and no build step, and it can be installed as a PWA.
 

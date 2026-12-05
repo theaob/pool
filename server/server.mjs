@@ -1,4 +1,4 @@
-// Pixel Pool server: serves the game and relays online matches.
+// The AoB's Pixel Pool server: serves the game and relays online matches.
 // Zero dependencies (Node 18+). Run:  node server/server.mjs  [PORT=8080]
 //
 // Settings (environment variables, all optional):
@@ -220,5 +220,5 @@ export function startServer(port = 8080) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
-  startServer(port).then(() => console.log(`Pixel Pool on http://localhost:${port}  (online play: ws://localhost:${port}/ws)`));
+  startServer(port).then(() => console.log(`The AoB's Pixel Pool on http://localhost:${port}  (online play: ws://localhost:${port}/ws)`));
 }
