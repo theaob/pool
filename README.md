@@ -52,7 +52,7 @@ The browser version connects to the server it was loaded from. Players on the sa
 You need a machine with a public address (a VPS, a home server with ports forwarded, ...) and, for the Android app, a domain name so it can use HTTPS. Pick one:
 
 - **Docker + HTTPS in one go:** `DOMAIN=pool.example.com docker compose -f server/deploy/docker-compose.yml up -d --build`. This runs the server and [Caddy](https://caddyserver.com), which fetches a Let's Encrypt certificate. Your domain's DNS must point at the machine and ports 80 and 443 must be open.
-- **Docker only:** `docker build -t pixel-pool . && docker run -d --restart unless-stopped -p 8080:8080 pixel-pool`, behind your own HTTPS proxy.
+- **Docker only:** `docker run -d --restart unless-stopped -p 8080:8080 ghcr.io/theaob/pixel-pool:latest` (prebuilt for amd64 and arm64 by `.github/workflows/docker.yml` on every push), or build it yourself with `docker build -t pixel-pool .`. Put your own HTTPS proxy in front.
 - **Plain Node 18+:** copy the repo to `/opt/pixel-pool`, install `server/deploy/pixel-pool.service` as a systemd unit, and put `server/deploy/Caddyfile` (or nginx with WebSocket upgrade headers) in front of it.
 
 Check it with `curl https://pool.example.com/healthz` (prints `ok` and the number of open rooms). The game itself is then also playable at `https://pool.example.com`.

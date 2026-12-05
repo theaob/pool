@@ -3,6 +3,7 @@
 #   DOMAIN=pool.example.com docker compose -f server/deploy/docker-compose.yml up -d --build
 services:
   pool:
+    image: ghcr.io/theaob/pixel-pool:latest   # prebuilt; or build locally:
     build: ../..
     restart: unless-stopped
   caddy:
