@@ -9,7 +9,7 @@ import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
-import { Net, serverUrl, setServerUrl, setAccessKey, hasAccessKey } from './net.js';
+import { Net, serverUrl } from './net.js';
 
 const BASE_W = 216, MIN_H = 444, MAX_H = 640, HUD_T = 26, HUD_B = 62;
 let W = BASE_W;
@@ -373,7 +373,7 @@ const ONLINE = {
   },
   onState(s) {
     const O = G.online; if (!O) return;
-    if (s === 'noserver') { O.state = 'error'; O.error = 'NO SERVER SET'; return; }
+    if (s === 'noserver') { O.state = 'error'; O.error = 'ONLINE UNAVAILABLE'; return; }
     if (s !== 'closed' && s !== 'error') return;
     if (G.scene === 'game' && online()) { if (O.state !== 'left') this.gone('CONNECTION LOST'); return; }
     if (O.state === 'error') return;
@@ -1029,36 +1029,12 @@ function drawTitle() {
       menuButtons([
         [isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim],
         [G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim],
-        ['ONLINE SERVER', askServer, C.dim],
-        [hasAccessKey() ? 'ACCESS KEY: SET' : 'ACCESS KEY', askKey, C.dim],
         ['BACK', () => { G.menu = 'main'; }],
-      ], by + 10, 28);
-      const u = (serverUrl() || 'NOT SET').split('?')[0];
-      drawTextC(fb, W / 2, by + 10 + 5 * 28 + 2, u.replace(/^wss?:\/\//, '').slice(0, 34), C.dim, 1, C.ink);
+      ], by + 10, 30);
     },
   };
   (M[G.menu] || M.main)();
   drawToasts();
-}
-
-function askServer() {
-  let u;
-  try { u = prompt('Online server address (e.g. wss://pool.example.com/ws). Leave empty for the default.', serverUrl()); } catch (e) { return; }
-  if (u === null || u === undefined) return;
-  u = u.trim();
-  if (u && !/^wss?:\/\//i.test(u)) u = (/^localhost|^\d/.test(u) ? 'ws://' : 'wss://') + u;
-  if (u && !/\/[^/]+$/.test(u.replace(/^wss?:\/\//, '').split('?')[0])) { // no path: add /ws before any ?key=
-    const [base, q] = u.split('?'); u = base + '/ws' + (q ? '?' + q : '');
-  }
-  setServerUrl(u);
-}
-
-function askKey() {
-  let k;
-  try { k = prompt('Access key for the online server (from its owner). Leave empty to remove it.', ''); } catch (e) { return; }
-  if (k === null || k === undefined) return;
-  setAccessKey(k.trim());
-  toast(k.trim() ? 'ACCESS KEY SAVED' : 'ACCESS KEY REMOVED', C.gold);
 }
 
 const LEVELS = [
@@ -1103,10 +1079,7 @@ function drawOnlineMenu(by) {
     ['BACK', () => { G.menu = 'multi'; }, C.dim],
   ], by + 10, 30);
   const y = by + 10 + 4 * 30 + 2;
-  if (!url) {
-    drawTextC(fb, W / 2, y, 'NO SERVER SET:', C.red, 1, C.ink);
-    drawTextC(fb, W / 2, y + 11, 'SEE OPTIONS > ONLINE SERVER', C.dim, 1, C.ink);
-  }
+  if (!url) drawTextC(fb, W / 2, y, 'ONLINE PLAY IS UNAVAILABLE', C.red, 1, C.ink);
 }
 
 function drawKeypad() {
@@ -1134,13 +1107,12 @@ function drawLobby() {
   if (O.state === 'error' || O.state === 'left') {
     drawTextC(fb, W / 2, y, 'OFFLINE', C.red, 2);
     drawTextC(fb, W / 2, y + 24, O.error, C.text);
-    if (O.error === 'ACCESS KEY NEEDED' || O.error === 'WRONG ACCESS KEY') {
-      drawTextC(fb, W / 2, y + 38, 'ENTER THE KEY IN', C.dim);
-      drawTextC(fb, W / 2, y + 50, 'OPTIONS > ACCESS KEY', C.dim);
-    } else if (O.error === 'NO SERVER SET' || O.error === "CAN'T REACH SERVER") {
-      drawTextC(fb, W / 2, y + 38, 'CHECK OPTIONS:', C.dim);
-      drawTextC(fb, W / 2, y + 50, 'ONLINE SERVER', C.dim);
-      drawTextC(fb, W / 2, y + 62, 'AND ACCESS KEY', C.dim);
+    if (O.error === 'ACCESS KEY NEEDED' || O.error === 'WRONG ACCESS KEY' || O.error === 'APP NOT ALLOWED') {
+      drawTextC(fb, W / 2, y + 38, 'PLEASE UPDATE', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'THE APP', C.dim);
+    } else if (O.error === "CAN'T REACH SERVER") {
+      drawTextC(fb, W / 2, y + 38, 'CHECK YOUR INTERNET', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'OR TRY AGAIN LATER', C.dim);
     }
   } else if (O.state === 'connecting') {
     drawTextC(fb, W / 2, y + 20, 'CONNECTING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.text);

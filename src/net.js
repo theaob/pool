@@ -1,30 +1,28 @@
 // WebSocket client for online matches (protocol in server/server.mjs).
 import { ONLINE_SERVER, ONLINE_KEY } from './config.js';
 
-const KEY = 'pixelpool.server', ACCESS = 'pixelpool.key';
+const ACCESS = 'pixelpool.key';
 // A private server (ACCESS_KEY set) needs ?key=... on the address. Opening
 // the game as https://your-server/?key=... remembers the key for next time.
 function accessKey() {
+  if (ONLINE_KEY) return ONLINE_KEY; // built into the app
   let k = '';
   try {
     k = new URLSearchParams(location.search).get('key') || '';
     if (k) localStorage.setItem(ACCESS, k); else k = localStorage.getItem(ACCESS) || '';
   } catch (e) { /* no storage */ }
-  return k || ONLINE_KEY;
+  return k;
 }
 export function serverUrl() {
+  // Always the official server: a page loaded from it talks back to it, and
+  // the app uses the address built into src/config.js. Players can't change it.
   let u = '';
-  try { u = localStorage.getItem(KEY) || ''; } catch (e) { /* no storage */ }
-  // a page loaded from a server talks to that server; the app uses the config
-  if (!u && (location.protocol === 'http:' || location.protocol === 'https:') && !location.host.endsWith('.pixelpool.local'))
+  if ((location.protocol === 'http:' || location.protocol === 'https:') && !location.host.endsWith('.pixelpool.local'))
     u = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   u = u || ONLINE_SERVER;
   const k = u && !/[?&]key=/.test(u) ? accessKey() : '';
   return k ? u + (u.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(k) : u;
 }
-export function setAccessKey(k) { try { if (k) localStorage.setItem(ACCESS, k); else localStorage.removeItem(ACCESS); } catch (e) { /* no storage */ } }
-export function hasAccessKey() { return !!accessKey(); }
-export function setServerUrl(u) { try { localStorage.setItem(KEY, u); } catch (e) { /* no storage */ } }
 
 export class Net {
   constructor(onMsg, onState) {
