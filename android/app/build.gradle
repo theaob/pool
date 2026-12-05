@@ -6,9 +6,22 @@ plugins {
 // so the Android app always ships the same code as the web version.
 def webRoot = rootProject.file('..')
 def webAssets = layout.buildDirectory.dir('generated/web-assets')
+// Online server access key, built into the app (never committed): taken from
+// the PIXELPOOL_ACCESS_KEY environment variable or android/online.properties
+// (accessKey=...). Without one, players enter it in OPTIONS > ACCESS KEY.
+def onlineProps = new Properties()
+def onlineFile = rootProject.file('online.properties')
+if (onlineFile.exists()) onlineFile.withInputStream { onlineProps.load(it) }
+def accessKey = (System.getenv('PIXELPOOL_ACCESS_KEY') ?: onlineProps['accessKey'] ?: '').trim()
+if (!(accessKey ==~ /[A-Za-z0-9_.~-]*/)) throw new GradleException('The access key may only use letters, digits and - _ . ~')
+
 def syncWeb = tasks.register('syncWebAssets', Sync) {
+    inputs.property('accessKeySet', accessKey.hashCode())
     from(webRoot) {
         include 'index.html', 'manifest.webmanifest', 'src/**', 'icons/**'
+    }
+    filesMatching('src/config.js') {
+        filter { String line -> line.replace("ONLINE_KEY = ''", "ONLINE_KEY = '" + accessKey + "'") }
     }
     into webAssets.map { it.dir('www') }
 }

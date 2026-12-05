@@ -73,6 +73,8 @@ The source code in this repository is public, so the server's protection comes f
 
 Always on: 10 wrong game codes per IP per minute, then joining is blocked for that minute; connections that send more than 40 messages a second are dropped; messages are capped at 64 KB; the server only serves the game's own files; and pages are sent with strict security headers.
 
+Building the key into the Android app: put `accessKey=<ACCESS_KEY>` in `android/online.properties` (ignored by git), or set the `PIXELPOOL_ACCESS_KEY` environment variable, then build. GitHub Actions uses the repository secret `PIXELPOOL_ACCESS_KEY` if you add one; in a public repository anyone signed in to GitHub can download those APKs, and with them the key. A key entered in OPTIONS > ACCESS KEY overrides the built-in one.
+
 Giving players the key: open the game once as `https://pool.example.com/?key=<ACCESS_KEY>` (the browser remembers it), or in the Android app enter it under **OPTIONS > ACCESS KEY**. Don't commit the key to `src/config.js` in this public repository. The key is never shown on screen, but anyone you give it to (or who takes apart an APK with it built in) can use it, so change it if it leaks.
 
 The Android app isn't loaded from a server, so it needs an address. It is set to the official server, `wss://pool.onurbaykal.com/ws`, in `src/config.js`; change it there before building, or in the game under **OPTIONS > ONLINE SERVER**. The app needs a secure `wss://` address (plain `ws://` is blocked inside the app).

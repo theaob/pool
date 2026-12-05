@@ -5,6 +5,7 @@ android/build/
 android/app/build/
 android/local.properties
 android/keystore.properties
+android/online.properties
 *.jks
 *.keystore
 *.apk

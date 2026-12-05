@@ -1,5 +1,5 @@
 // WebSocket client for online matches (protocol in server/server.mjs).
-import { ONLINE_SERVER } from './config.js';
+import { ONLINE_SERVER, ONLINE_KEY } from './config.js';
 
 const KEY = 'pixelpool.server', ACCESS = 'pixelpool.key';
 // A private server (ACCESS_KEY set) needs ?key=... on the address. Opening
@@ -10,7 +10,7 @@ function accessKey() {
     k = new URLSearchParams(location.search).get('key') || '';
     if (k) localStorage.setItem(ACCESS, k); else k = localStorage.getItem(ACCESS) || '';
   } catch (e) { /* no storage */ }
-  return k;
+  return k || ONLINE_KEY;
 }
 export function serverUrl() {
   let u = '';

@@ -36,8 +36,13 @@ jobs:
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
 
+      # Optional: repository secret PIXELPOOL_ACCESS_KEY is built into the app.
+      # In a public repository, anyone signed in to GitHub can download the
+      # APK artifacts below, and with them the key.
       - name: Build APKs
         working-directory: android
+        env:
+          PIXELPOOL_ACCESS_KEY: ${{ secrets.PIXELPOOL_ACCESS_KEY }}
         run: ./gradlew assembleDebug assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
