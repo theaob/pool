@@ -1,4 +1,4 @@
-import { FB, drawText, drawTextC, textWidth } from './render.js';
+import { FB, drawText, drawTextC, textWidth, setFont, fontHeight } from './render.js';
 import { C, BALL_TONES } from './palette.js';
 import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table.js';
 import { Sim, STEP, rackBalls, rackNine, setLayout, snapshot, applySnapshot } from './physics.js';
@@ -722,6 +722,9 @@ function drawStick() {
   }
 }
 
+// Menus, buttons and messages use the larger 5x7 font; the in-game HUD the 3x5.
+const withFont = (f, fn) => { const prev = setFont(f); try { return fn(); } finally { setFont(prev); } };
+
 function panel(x, y, w, h, fill = C.hud) {
   fb.rect(x, y, w, h, fill);
   fb.rect(x + 1, y + 1, w - 2, 1, C.hud2);
@@ -734,7 +737,7 @@ function button(x, y, w, h, label, fn, color = C.gold) {
   fb.rect(x + 1, y + 1, w - 2, h - 2, color);
   fb.rect(x + 1, y + h - 4, w - 2, 3, shade(color));
   fb.rect(x + 2, y + 1, w - 4, 1, C.white);
-  if (label) drawTextC(fb, x + w / 2, y + Math.floor(h / 2) - 3, label, C.ink);
+  if (label) withFont('menu', () => drawTextC(fb, x + w / 2, y + Math.floor((h - 10) / 2) + 1, label, C.ink));
   buttons.push({ x, y, w, h: h + 2, fn });
 }
 function shade(c) { // darken a packed colour ~30%
@@ -752,9 +755,11 @@ function star(x, y, on) { // 7x7 pixel star
   if (on) for (let q = 1; q < 6; q++) if (rows[2][q] === '1') fb.px(x + q, y + 2, C.gold);
 }
 function coinsLabel(rx, y) { // right-aligned coin counter
-  const s = String(save.coins), w = textWidth(s);
-  drawText(fb, rx - w, y, s, C.gold, 1, C.ink);
-  coin(rx - w - 6, y + 2);
+  withFont('menu', () => {
+    const s = String(save.coins), w = textWidth(s);
+    drawText(fb, rx - w, y, s, C.gold, 1, C.ink);
+    coin(rx - w - 6, y + 3);
+  });
 }
 
 function drawTopHud() {
@@ -903,9 +908,10 @@ function drawBottomHud() {
 }
 
 function drawToasts() {
+  const prev = setFont('menu');
   let y = TY + TL / 2 - 30;
   for (const t of G.toasts) {
-    const s = t.big ? 2 : 1, tw = textWidth(t.text, s) + 10, th = 5 * s + 8;
+    const s = t.big ? 2 : 1, tw = textWidth(t.text, s) + 10, th = fontHeight() * s + 8;
     const slide = Math.min(1, t.t * 8), alphaOut = t.dur - t.t < 0.15;
     if (alphaOut && Math.floor(G.time * 30) % 2) { y += th + 3; continue; }
     const x = Math.round(W / 2 - tw / 2 + (1 - slide) * 30);
@@ -913,13 +919,15 @@ function drawToasts() {
     drawText(fb, x + 5, y + 4, t.text, t.color, s);
     y += th + 3;
   }
+  setFont(prev);
 }
 
 function drawOverlayDim() {
   for (let y = 0; y < H; y++) for (let x = (y & 1); x < W; x += 2) fb.u32[y * W + x] = C.ink;
 }
 
-function goldTitle(text, cy, s) {
+function goldTitle(text, cy, s) { // chunky logo lettering: always the 3x5 font
+  const prev = setFont('small');
   const tw = textWidth(text, s), x = Math.round(W / 2 - tw / 2);
   drawText(fb, x + 2, cy + 3, text, C.ink, s);
   drawText(fb, x, cy, text, C.gold, s, C.ink);
@@ -928,6 +936,7 @@ function goldTitle(text, cy, s) {
   for (let y = cy + Math.ceil(s * 3.2); y < cy + 5 * s; y++)
     for (let xx = x; xx < x + tw; xx++) if (fb.u32[y * W + xx] === C.gold) fb.u32[y * W + xx] = darker;
   for (let xx = x; xx < x + tw; xx++) if (fb.u32[cy * W + xx] === C.gold) fb.u32[cy * W + xx] = C.white;
+  setFont(prev);
 }
 
 // ------------------------------------------------------------------ menus
@@ -938,6 +947,7 @@ function menuButtons(list, y0, gap = 28) {
 
 function drawTitle() {
   drawOverlayDim();
+  setFont('menu');
   const big = ['main', 'play', 'opp', 'cpu', 'online', 'options'].includes(G.menu);
   if (big) {
     const cy = Math.round(H * 0.13);
@@ -955,7 +965,7 @@ function drawTitle() {
         ['LOCKER', () => { G.scene = 'locker'; }, 0xffd0703e],
         ['OPTIONS', () => { G.menu = 'options'; }, C.dim],
       ], by + 10, 30);
-      drawTextC(fb, W / 2, H - 14, 'AIM: TAP TABLE   SHOOT: DRAG POWER', C.dim, 1, C.ink);
+      drawTextC(fb, W / 2, H - 16, 'TAP TO AIM - DRAG POWER', C.dim, 1, C.ink);
     },
     play: () => {
       menuButtons([
@@ -967,9 +977,9 @@ function drawTitle() {
         ['BACK', () => { G.menu = 'main'; }, C.dim],
       ], by, 27);
       const best = save.stats.bestTime;
-      if (best !== null) drawText(fb, BX + 114, by + 2 * 27 + 7, fmtTime(best), C.dim, 1, C.ink);
+      if (best !== null) drawText(fb, BX + 114, by + 2 * 27 + 6, fmtTime(best), C.dim, 1, C.ink);
       const stars = Object.values(save.stats.stars).reduce((a, b) => a + b, 0);
-      drawText(fb, BX + 114, by + 3 * 27 + 7, `${stars}/${CHALLENGES.length * 3}`, C.dim, 1, C.ink);
+      drawText(fb, BX + 114, by + 3 * 27 + 6, `${stars}/${CHALLENGES.length * 3}`, C.dim, 1, C.ink);
     },
     opp: () => {
       drawTextC(fb, W / 2, by - 4, GAME_NAME[G.game], C.gold, 1, C.ink);
@@ -980,7 +990,7 @@ function drawTitle() {
         ['BACK', () => { G.menu = 'play'; }, C.dim],
       ], by + 10, 30);
     },
-    cpu: () => drawDifficultyMenu(BX, by - 4),
+    cpu: () => drawDifficultyMenu(BX, by + 4),
     tricks: () => drawTrickMenu(),
     online: () => drawOnlineMenu(by),
     join: () => drawKeypad(),
@@ -994,7 +1004,7 @@ function drawTitle() {
         ['BACK', () => { G.menu = 'main'; }],
       ], by + 10, 28);
       const u = (serverUrl() || 'NOT SET').split('?')[0];
-      drawTextC(fb, W / 2, by + 10 + 5 * 28 + 2, u.replace(/^wss?:\/\//, '').slice(0, 40), C.dim, 1, C.ink);
+      drawTextC(fb, W / 2, by + 10 + 5 * 28 + 2, u.replace(/^wss?:\/\//, '').slice(0, 34), C.dim, 1, C.ink);
     },
   };
   (M[G.menu] || M.main)();
@@ -1032,8 +1042,8 @@ function drawDifficultyMenu(bx, by) {
     const y = by + 10 + k * 36;
     button(bx, y, 110, 20, DIFFICULTY[id].label, () => { setDifficulty(id); newGame('cpu', G.game); }, col);
     if (G.difficulty === id) { // remembered choice
-      drawText(fb, bx - 8, y + 7, '>', C.white, 1, C.ink);
-      drawText(fb, bx + 114, y + 7, '<', C.white, 1, C.ink);
+      drawText(fb, bx - 9, y + 6, '>', C.white, 1, C.ink);
+      drawText(fb, bx + 114, y + 6, '<', C.white, 1, C.ink);
     }
     drawTextC(fb, W / 2, y + 25, desc, C.dim, 1, C.ink);
   });
@@ -1047,7 +1057,7 @@ function drawTrickMenu() {
     const y = y0 + i * gap, open = trickUnlocked(i), x = 14, w = W - 28;
     button(x, y, w, gap - 8, '', () => { if (open) startTrick(i); else toast('CLEAR THE ONE BEFORE', C.red); }, open ? C.hud2 : C.hud);
     drawText(fb, x + 6, y + 4, `${i + 1}. ${open ? ch.name : '???'}`, open ? C.white : C.dim);
-    if (gap >= 30) drawText(fb, x + 6, y + 13, open ? ch.desc : 'LOCKED', C.dim);
+    if (gap >= 30) withFont('small', () => drawText(fb, x + 6, y + 15, open ? ch.desc : 'LOCKED', C.dim));
     const st = save.stats.stars[ch.id] || 0;
     for (let k = 0; k < 3; k++) star(x + w - 31 + k * 9, y + 3, k < st);
   });
@@ -1063,10 +1073,10 @@ function drawOnlineMenu(by) {
     ['BACK', () => { G.menu = 'main'; }, C.dim],
   ], by + 10, 30);
   const y = by + 10 + 4 * 30 + 2;
-  if (url) drawTextC(fb, W / 2, y, 'SERVER: ' + url.split('?')[0].replace(/^wss?:\/\//, '').slice(0, 32), C.dim, 1, C.ink);
+  if (url) drawTextC(fb, W / 2, y, url.split('?')[0].replace(/^wss?:\/\//, '').slice(0, 34), C.dim, 1, C.ink);
   else {
     drawTextC(fb, W / 2, y, 'NO SERVER SET:', C.red, 1, C.ink);
-    drawTextC(fb, W / 2, y + 9, 'SEE OPTIONS > ONLINE SERVER', C.dim, 1, C.ink);
+    drawTextC(fb, W / 2, y + 11, 'SEE OPTIONS > ONLINE SERVER', C.dim, 1, C.ink);
   }
 }
 
@@ -1076,7 +1086,7 @@ function drawKeypad() {
     const x = W / 2 - 46 + k * 24, y = 66;
     panel(x, y, 20, 26, C.ink);
     const d = G.keypad[k];
-    if (d) drawTextC(fb, x + 11, y + 6, d, C.gold, 3);
+    if (d) drawTextC(fb, x + 10, y + 6, d, C.gold, 2);
     else if (k === G.keypad.length && Math.floor(G.time * 2) % 2) fb.rect(x + 5, y + 20, 10, 2, C.gold);
   }
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'];
@@ -1096,17 +1106,19 @@ function drawLobby() {
     drawTextC(fb, W / 2, y, 'OFFLINE', C.red, 2);
     drawTextC(fb, W / 2, y + 24, O.error, C.text);
     if (O.error === 'NO SERVER SET' || O.error === "CAN'T REACH SERVER") {
-      drawTextC(fb, W / 2, y + 36, 'CHECK OPTIONS > ONLINE SERVER', C.dim);
-      drawTextC(fb, W / 2, y + 46, 'AND OPTIONS > ACCESS KEY', C.dim);
+      drawTextC(fb, W / 2, y + 38, 'CHECK OPTIONS:', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'ONLINE SERVER', C.dim);
+      drawTextC(fb, W / 2, y + 62, 'AND ACCESS KEY', C.dim);
     }
   } else if (O.state === 'connecting') {
     drawTextC(fb, W / 2, y + 20, 'CONNECTING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.text);
   } else if (O.intent.host) {
-    drawTextC(fb, W / 2, y - 8, `HOSTING ${GAME_NAME[O.intent.host]}`, C.text);
-    drawTextC(fb, W / 2, y + 6, 'GAME CODE', C.dim);
-    goldTitle(O.code || '----', y + 18, 5);
-    drawTextC(fb, W / 2, y + 52, 'TELL YOUR RIVAL THIS CODE', C.text);
-    drawTextC(fb, W / 2, y + 64, 'WAITING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.dim);
+    drawTextC(fb, W / 2, y - 10, `HOSTING ${GAME_NAME[O.intent.host]}`, C.text);
+    drawTextC(fb, W / 2, y + 4, 'GAME CODE', C.dim);
+    goldTitle(O.code || '----', y + 17, 5);
+    drawTextC(fb, W / 2, y + 52, 'TELL YOUR RIVAL', C.text);
+    drawTextC(fb, W / 2, y + 63, 'THIS CODE', C.text);
+    drawTextC(fb, W / 2, y + 78, 'WAITING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.dim);
   } else drawTextC(fb, W / 2, y + 20, 'JOINING ' + O.code + '...', C.text);
   button(BX + 20, y + 100, 70, 20, 'CANCEL', () => { ONLINE.stop(); G.online = null; G.menu = 'online'; }, C.red);
 }
@@ -1114,6 +1126,7 @@ function drawLobby() {
 // ----------------------------------------------------------------- locker
 function drawLocker() {
   drawOverlayDim();
+  setFont('menu');
   goldTitle('LOCKER', 10, 3);
   coinsLabel(W - 6, 8);
   const cats = CATEGORIES, tw = Math.floor((W - 16) / cats.length);
@@ -1138,8 +1151,9 @@ function drawLocker() {
     else if (has) { status = 'OWNED: TAP TO EQUIP'; col = C.green; }
     else if (it.unlock) { status = it.unlock.text; col = C.dim; }
     else { status = String(it.price); col = save.coins >= it.price ? C.gold : C.red; }
-    if (!has && !it.unlock) { coin(x + 71, y + h - 9); drawText(fb, x + 77, y + h - 11, status, col); }
-    else drawText(fb, x + 68, y + h - 11, (it.unlock && !has ? 'LOCKED: ' : '') + status, col);
+    if (!has && !it.unlock) { coin(x + 71, y + h - 9); drawText(fb, x + 77, y + h - 12, status, col); }
+    else if (it.unlock && !has) withFont('small', () => drawText(fb, x + 68, y + h - 10, 'LOCKED: ' + status, col));
+    else drawText(fb, x + 68, y + h - 12, status === 'OWNED: TAP TO EQUIP' ? 'TAP TO EQUIP' : status, col);
   });
   applyEquipped(); // previews borrow the palettes
   button(BX + 25, H - 26, 60, 18, 'BACK', () => { G.scene = 'title'; }, C.dim);
@@ -1168,6 +1182,7 @@ function drawPreview(cat, it, x, y, w, h) {
 // ------------------------------------------------------------ overlays
 function drawPause() {
   drawOverlayDim();
+  setFont('menu');
   const bx = W / 2 - 55, by = Math.round(H * 0.32);
   const items = [
     ['RESUME', () => { G.paused = false; }],
@@ -1179,8 +1194,10 @@ function drawPause() {
   const extra = G.mode === 'trick' ? 16 : online() ? 12 : 0;
   panel(bx - 10, by - 26 - extra, 130, items.length * 28 + 26 + extra);
   drawTextC(fb, W / 2, by - 16 - extra, 'PAUSED', C.gold, 1);
-  if (G.mode === 'trick') drawTextC(fb, W / 2, by - 16, CHALLENGES[G.trick.i].desc, C.text);
-  if (online()) drawTextC(fb, W / 2, by - 14, 'THE MATCH KEEPS GOING', C.dim);
+  withFont('small', () => {
+    if (G.mode === 'trick') drawTextC(fb, W / 2, by - 15, CHALLENGES[G.trick.i].desc, C.text);
+    if (online()) drawTextC(fb, W / 2, by - 13, 'THE MATCH KEEPS GOING', C.dim);
+  });
   items.forEach(([l, f, c], k) => button(bx, by + k * 28, 110, 20, l, f, c));
 }
 
@@ -1192,6 +1209,7 @@ function restart() {
 function drawOver() {
   if (G.overT < 0.4) return;
   drawOverlayDim();
+  setFont('menu');
   const O = G.online, p = G.winner === null ? null : G.players[G.winner];
   let msg;
   if (!p) msg = 'GAME OVER';
@@ -1204,20 +1222,20 @@ function drawOver() {
   panel(14, y - 14, W - 28, 136);
   goldTitle(msg, y, 3);
   let ly = y + 22;
-  if (G.overReason) { drawTextC(fb, W / 2, ly, G.overReason, C.red); ly += 10; }
+  if (G.overReason) { drawTextC(fb, W / 2, ly, G.overReason, C.red); ly += 11; }
   const rw = G.reward;
   if (rw) {
     if (rw.stars) for (let k = 0; k < 3; k++) star(W / 2 - 14 + k * 10, ly, k < rw.stars);
     if (rw.stars) ly += 10;
-    for (const l of rw.lines) if (l) { drawTextC(fb, W / 2, ly, l, C.text); ly += 9; }
-    if (rw.coins) { const s = `+${rw.coins}`; coin(W / 2 - textWidth(s) / 2 - 4, ly + 2); drawText(fb, W / 2 - textWidth(s) / 2 + 2, ly, s, C.gold); ly += 10; }
+    for (const l of rw.lines) if (l) { drawTextC(fb, W / 2, ly, l, C.text); ly += 11; }
+    if (rw.coins) { const s = `+${rw.coins}`; coin(W / 2 - textWidth(s) / 2 - 4, ly + 3); drawText(fb, W / 2 - textWidth(s) / 2 + 2, ly, s, C.gold); ly += 11; }
   }
   if (G.overT < 0.8) return;
   const by = y + 76;
   if (online()) {
     if (O && O.state === 'playing') {
       button(24, by, 80, 20, O.mine ? 'WAITING' : 'REMATCH', () => { if (!O.mine) ONLINE.rematch(); }, O.mine ? C.dim : C.green);
-      if (O.theirs && !O.mine && Math.floor(G.time * 2) % 2) drawTextC(fb, W / 2, by + 26, 'RIVAL WANTS A REMATCH', C.gold);
+      if (O.theirs && !O.mine && Math.floor(G.time * 2) % 2) drawTextC(fb, W / 2, by + 27, 'RIVAL WANTS A REMATCH', C.gold);
     }
     button(W - 104, by, 80, 20, 'LEAVE', () => toMenu(), C.red);
   } else if (G.mode === 'trick') {
@@ -1245,15 +1263,15 @@ function drawTrickZone() {
 }
 function drawTrickMiss() {
   {
-    const y = TY + TL / 2 - 12;
-    panel(30, y, W - 60, 26);
-    drawTextC(fb, W / 2, y + 5, G.trick.why, C.red);
-    drawTextC(fb, W / 2, y + 15, 'TRY AGAIN', C.dim);
+    const y = TY + TL / 2 - 14;
+    panel(30, y, W - 60, 30);
+    withFont('menu', () => { drawTextC(fb, W / 2, y + 5, G.trick.why, C.red); drawTextC(fb, W / 2, y + 17, 'TRY AGAIN', C.dim); });
   }
 }
 
 function draw() {
   buttons = [];
+  setFont('small');
   fb.u32.set(tableLayer);
   if (G.scene === 'game') {
     const aiming = ['aim', 'cpu', 'strike', 'chalk', 'remote'].includes(G.phase);
