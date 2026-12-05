@@ -129,7 +129,7 @@ function rack(game) {
 function resetCommon() {
   G.scene = 'game'; G.current = 0; G.breakShot = true; G.ballInHand = true; G.kitchen = true;
   G.winner = null; G.paused = false; G.toasts = []; G.acc = 0; G.reward = null; G.overReason = '';
-  G.clock = 0; G.clockOn = false; G.trick = null; G.menu = 'main';
+  G.clock = 0; G.clockOn = false; G.trick = null; G.menu = 'main'; G.handoff = false;
   for (const p of G.players) p.chalk = 1;
 }
 
@@ -317,6 +317,7 @@ function endShot() {
   if (r.foul) { G.ballInHand = true; G.kitchen = false; }
   if (G.current !== prev) {
     const p = G.players[G.current];
+    if (G.mode === '2p') G.handoff = true; // pass the phone
     toast(G.mode === 'cpu' || online() ? (p.cpu || p.remote ? `${p.name}'S TURN` : 'YOUR TURN') : `${p.name}'S TURN`);
   }
   if (r.foul && !solo()) toast('BALL IN HAND', C.gold);
@@ -575,9 +576,18 @@ function setSpin(p) {
   const l = Math.hypot(dx, dy); if (l > 0.8) { dx *= 0.8 / l; dy *= 0.8 / l; }
   G.spinX = dx; G.spinY = dy;
 }
-function aimAt(p) {
-  const u = p.x - TX, v = p.y - TY, c = sim.cue;
-  if (Math.hypot(u - c.x, v - c.y) > 3) G.aim = Math.atan2(v - c.y, u - c.x);
+// Drag to turn the cue around the cue ball, as if holding the stick: the aim
+// turns by however much the finger turns around the ball (no jump on touch).
+function turnCue(p, role) {
+  const c = sim.cue, u = p.x - TX - c.x, v = p.y - TY - c.y;
+  if (Math.hypot(u, v) < 6) return; // too close to the ball to read an angle
+  const a = Math.atan2(v, u);
+  if (role.a !== undefined) {
+    let d = a - role.a;
+    if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+    G.aim += d;
+  }
+  role.a = a;
 }
 function moveCue(p, role) {
   const c = sim.cue;
@@ -592,6 +602,7 @@ canvas.addEventListener('pointerdown', e => {
   const p = toGame(e);
   for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (inRect(p, b)) { sfx.ui(); b.fn(); return; } }
   if (G.scene !== 'game' || G.paused) return;
+  if (G.handoff) return;
   if (G.phase === 'over') return;
   if (inRect(p, UI.menu)) { sfx.ui(); G.paused = true; return; }
   if (G.phase !== 'aim') return;
@@ -604,7 +615,7 @@ canvas.addEventListener('pointerdown', e => {
   else if (p.y > HUD_T && p.y < H - HUD_B) {
     const c = sim.cue, cx = c.x + TX, cy = c.y + TY;
     if (G.ballInHand && Math.hypot(p.x - cx, p.y - cy) < 14) role = { k: 'place', ox: cx - p.x, oy: cy - p.y };
-    else { role = { k: 'aim' }; aimAt(p); }
+    else { role = { k: 'aim' }; turnCue(p, role); }
   }
   if (role) pointers.set(e.pointerId, role);
 });
@@ -613,7 +624,7 @@ canvas.addEventListener('pointermove', e => {
   if (!role || G.phase !== 'aim') return;
   const p = toGame(e);
   if (role.k === 'spin') setSpin(p);
-  else if (role.k === 'aim') aimAt(p);
+  else if (role.k === 'aim') turnCue(p, role);
   else if (role.k === 'place') moveCue(p, role);
   else if (role.k === 'wheel') { const d = p.x - role.lx; role.lx = p.x; G.aim += d * 0.0035; G.wheel += d; }
   else if (role.k === 'power') G.power = Math.max(0, Math.min(1, (p.x - role.x0) / (UI.power.w * 0.8)));
@@ -638,6 +649,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (G.scene !== 'game' || G.phase !== 'aim' || G.paused) return;
+  if (G.handoff) { if (e.key === ' ' || e.key === 'Enter') G.handoff = false; return; }
   if (e.key === 'c' || e.key === 'C') return startChalk();
   if (e.key === 'ArrowLeft') G.aim -= e.shiftKey ? 0.002 : 0.02;
   if (e.key === 'ArrowRight') G.aim += e.shiftKey ? 0.002 : 0.02;
@@ -958,7 +970,7 @@ function menuButtons(list, y0, gap = 28) {
 function drawTitle() {
   drawOverlayDim();
   setFont('menu');
-  const big = ['main', 'play', 'opp', 'cpu', 'online', 'options'].includes(G.menu);
+  const big = ['main', 'play', 'multi', 'pass', 'cpu', 'online', 'options'].includes(G.menu);
   if (big) {
     const cy = Math.round(H * 0.13);
     drawTextC(fb, W / 2, cy - 21, "THE AOB'S", C.white, 2, C.ink);
@@ -971,16 +983,16 @@ function drawTitle() {
     main: () => {
       menuButtons([
         ['PLAY', () => { G.menu = 'play'; }],
-        ['ONLINE', () => { G.menu = 'online'; }, C.green],
+        ['MULTIPLAYER', () => { G.menu = 'multi'; }, C.green],
         ['LOCKER', () => { G.scene = 'locker'; }, 0xffd0703e],
         ['OPTIONS', () => { G.menu = 'options'; }, C.dim],
       ], by + 10, 30);
-      drawTextC(fb, W / 2, H - 16, 'TAP TO AIM - DRAG POWER', C.dim, 1, C.ink);
+      drawTextC(fb, W / 2, H - 16, 'DRAG TO AIM - PULL POWER', C.dim, 1, C.ink);
     },
     play: () => {
       menuButtons([
-        ['8-BALL', () => { G.game = '8ball'; G.menu = 'opp'; }],
-        ['9-BALL', () => { G.game = '9ball'; G.menu = 'opp'; }],
+        ['8-BALL', () => { G.game = '8ball'; G.menu = 'cpu'; }],
+        ['9-BALL', () => { G.game = '9ball'; G.menu = 'cpu'; }],
         ['TIME ATTACK', () => newGame('time'), 0xffd0703e],
         ['TRICK SHOTS', () => { G.menu = 'tricks'; }, 0xffd0703e],
         ['PRACTICE', () => newGame('practice'), C.green],
@@ -991,13 +1003,21 @@ function drawTitle() {
       const stars = Object.values(save.stats.stars).reduce((a, b) => a + b, 0);
       drawText(fb, BX + 114, by + 3 * 27 + 6, `${stars}/${CHALLENGES.length * 3}`, C.dim, 1, C.ink);
     },
-    opp: () => {
-      drawTextC(fb, W / 2, by - 4, GAME_NAME[G.game], C.gold, 1, C.ink);
+    multi: () => {
       menuButtons([
-        ['VS CPU', () => { G.menu = 'cpu'; }],
-        ['2 PLAYERS', () => newGame('2p', G.game)],
+        ['PASS & PLAY', () => { G.menu = 'pass'; }],
         ['ONLINE', () => { G.menu = 'online'; }, C.green],
-        ['BACK', () => { G.menu = 'play'; }, C.dim],
+        ['BACK', () => { G.menu = 'main'; }, C.dim],
+      ], by + 10, 30);
+      drawTextC(fb, W / 2, by + 10 + 3 * 30 + 4, 'PASS & PLAY: ONE PHONE,', C.dim, 1, C.ink);
+      drawTextC(fb, W / 2, by + 10 + 3 * 30 + 15, 'TAKE TURNS', C.dim, 1, C.ink);
+    },
+    pass: () => {
+      drawTextC(fb, W / 2, by - 4, 'PASS & PLAY', C.gold, 1, C.ink);
+      menuButtons([
+        ['8-BALL', () => newGame('2p', '8ball')],
+        ['9-BALL', () => newGame('2p', '9ball')],
+        ['BACK', () => { G.menu = 'multi'; }, C.dim],
       ], by + 10, 30);
     },
     cpu: () => drawDifficultyMenu(BX, by + 4),
@@ -1047,7 +1067,7 @@ const LEVELS = [
   ['hard', C.red, 'PLAYS SAFE AND FOR POSITION'],
 ];
 function drawDifficultyMenu(bx, by) {
-  drawTextC(fb, W / 2, by - 4, `${GAME_NAME[G.game]}: CPU DIFFICULTY`, C.text, 1, C.ink);
+  drawTextC(fb, W / 2, by - 4, `${GAME_NAME[G.game]} VS CPU`, C.text, 1, C.ink);
   LEVELS.forEach(([id, col, desc], k) => {
     const y = by + 10 + k * 36;
     button(bx, y, 110, 20, DIFFICULTY[id].label, () => { setDifficulty(id); newGame('cpu', G.game); }, col);
@@ -1057,7 +1077,7 @@ function drawDifficultyMenu(bx, by) {
     }
     drawTextC(fb, W / 2, y + 25, desc, C.dim, 1, C.ink);
   });
-  button(bx + 25, by + 10 + 3 * 36 + 2, 60, 18, 'BACK', () => { G.menu = 'opp'; }, C.dim);
+  button(bx + 25, by + 10 + 3 * 36 + 2, 60, 18, 'BACK', () => { G.menu = 'play'; }, C.dim);
 }
 
 function drawTrickMenu() {
@@ -1080,7 +1100,7 @@ function drawOnlineMenu(by) {
     ['HOST 8-BALL', () => ONLINE.start({ host: '8ball' }), C.green],
     ['HOST 9-BALL', () => ONLINE.start({ host: '9ball' }), C.green],
     ['JOIN GAME', () => { G.keypad = ''; G.menu = 'join'; }],
-    ['BACK', () => { G.menu = 'main'; }, C.dim],
+    ['BACK', () => { G.menu = 'multi'; }, C.dim],
   ], by + 10, 30);
   const y = by + 10 + 4 * 30 + 2;
   if (!url) {
@@ -1210,6 +1230,17 @@ function drawPause() {
   items.forEach(([l, f, c], k) => button(bx, by + k * 28, 110, 20, l, f, c));
 }
 
+function drawHandoff() {
+  drawOverlayDim();
+  setFont('menu');
+  const p = G.players[G.current], y = Math.round(H * 0.36);
+  panel(18, y - 14, W - 36, 84);
+  drawTextC(fb, W / 2, y - 2, 'PASS THE PHONE TO', C.text);
+  goldTitle(p.name, y + 12, 4);
+  if (Math.floor(G.time * 2) % 2) drawTextC(fb, W / 2, y + 48, 'TAP WHEN READY', C.dim);
+  buttons.push({ x: 0, y: HUD_T, w: W, h: H - HUD_T, fn: () => { G.handoff = false; } });
+}
+
 function restart() {
   if (G.mode === 'trick') startTrick(G.trick.i);
   else newGame(G.mode, G.game);
@@ -1254,7 +1285,7 @@ function drawOver() {
     if (next) button(142, by, 54, 20, 'NEXT', () => startTrick(G.trick.i + 1), C.green);
   } else {
     button(24, by, 80, 20, 'AGAIN', restart, C.green);
-    button(W - 104, by, 80, 20, 'MENU', () => toMenu(G.mode === 'time' || practice() ? 'play' : 'main'), C.dim);
+    button(W - 104, by, 80, 20, 'MENU', () => toMenu(G.mode === '2p' ? 'pass' : G.mode === 'cpu' ? 'cpu' : 'play'), C.dim);
   }
 }
 
@@ -1295,6 +1326,7 @@ function draw() {
     if (G.trick && G.phase === 'reset') drawTrickMiss();
     drawToasts();
     if (G.phase === 'over') drawOver();
+    if (G.handoff && G.phase === 'aim' && !G.paused) drawHandoff();
     if (G.paused) drawPause();
   } else {
     drawBalls();
@@ -1335,7 +1367,7 @@ window.__pool = { G, sim, save, newGame, startTrick, ONLINE, tick: (n, dt = 1 / 
 // Hooks used by the Android app (android/): Back steps out of menus and
 // toggles the pause menu; the game pauses when the app goes to the background.
 const canPause = () => G.scene === 'game' && G.phase !== 'over';
-const PARENT = { play: 'main', opp: 'play', cpu: 'opp', tricks: 'play', online: 'main', join: 'online', options: 'main' };
+const PARENT = { play: 'main', cpu: 'play', tricks: 'play', multi: 'main', pass: 'multi', online: 'multi', join: 'online', options: 'main' };
 window.__onBack = () => {
   if (G.paused) { G.paused = false; return true; }
   if (G.scene === 'locker') { G.scene = 'title'; return true; }

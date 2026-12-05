@@ -15,8 +15,9 @@ Any static file server also works for everything except online play.
 
 | Mode | What it is |
 |---|---|
-| **8-Ball** | Solids vs stripes, then the 8. VS CPU, 2 players on one phone, or online |
-| **9-Ball** | Always hit the lowest ball first; whoever pots the 9 on a legal shot wins (combos count). VS CPU, 2 players, or online |
+| **8-Ball** | Solids vs stripes, then the 8. VS CPU (PLAY), or with friends (MULTIPLAYER) |
+| **9-Ball** | Always hit the lowest ball first; whoever pots the 9 on a legal shot wins (combos count). VS CPU, or with friends |
+| **Pass & Play** | MULTIPLAYER > PASS & PLAY: two players on one phone, 8-ball or 9-ball. When the turn changes, a screen asks you to pass the phone; the next player taps when ready |
 | **Time Attack** | Clear all 15 balls in any order as fast as you can. The clock starts on the break; each foul adds 10 seconds. Your best time is saved |
 | **Trick Shots** | 8 set-up shots (cut, kick, bank, combination, draw, side pocket, two in one...). Fewer tries earn more stars (1 try = 3 stars, 2-3 = 2, more = 1). Clearing one unlocks the next |
 | **Practice** | Clear the table alone, no fouls |
@@ -37,7 +38,7 @@ Every item is a palette swap, so everything keeps the pixel and cel-shaded look.
 
 ### Online play
 
-Tap **ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
+Tap **MULTIPLAYER > ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
 
 Online play needs the small relay server in `server/server.mjs`. It has no dependencies (Node 18+) and also serves the game:
 
@@ -90,7 +91,7 @@ How a match stays in sync: the physics is deterministic. The player who shoots s
 
 | Control | Touch | Keyboard |
 |---|---|---|
-| Aim | Tap or drag on the table | ← → (Shift for fine) |
+| Aim | Drag anywhere on the table to turn the cue around the cue ball (a tap doesn't move it) | ← → (Shift for fine) |
 | Fine aim | Drag the wooden **FINE** wheel | |
 | Power and shoot | Press **POWER**, drag right, release | ↑ ↓, Space |
 | Spin (english) | Tap the cue ball in **SPIN** (top = follow, bottom = draw) | |
