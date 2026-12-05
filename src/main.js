@@ -954,7 +954,6 @@ function drawTitle() {
     drawTextC(fb, W / 2, cy - 21, "THE AOB'S", C.white, 2, C.ink);
     goldTitle('PIXEL', cy, 6);
     goldTitle('POOL', cy + 38, 6);
-    drawTextC(fb, W / 2, cy + 80, 'A CEL-SHADED POOL GAME', C.text, 1, C.ink);
   } else goldTitle("THE AOB'S PIXEL POOL", 22, 2);
   coinsLabel(W - 6, 6);
   const by = Math.round(H * 0.13) + 100;
