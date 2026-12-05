@@ -13,5 +13,4 @@ services:
     ports: ["127.0.0.1:8787:8080"]      # only reachable through the tunnel
     environment:
       ACCESS_KEY: ${ACCESS_KEY:?put ACCESS_KEY=... in .env}
-      ALLOWED_ORIGINS: https://pool.onurbaykal.com,https://appassets.pixelpool.local
       TRUST_PROXY: cloudflare           # real player IPs from Cloudflare

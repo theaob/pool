@@ -18,7 +18,7 @@ if (!(accessKey ==~ /[A-Za-z0-9_.~-]*/)) throw new GradleException('The access k
 def syncWeb = tasks.register('syncWebAssets', Sync) {
     inputs.property('accessKeySet', accessKey.hashCode())
     from(webRoot) {
-        include 'index.html', 'manifest.webmanifest', 'src/**', 'icons/**'
+        include 'index.html', 'src/**', 'icons/**'
     }
     filesMatching('src/config.js') {
         filter { String line -> line.replace("ONLINE_KEY = ''", "ONLINE_KEY = '" + accessKey + "'") }

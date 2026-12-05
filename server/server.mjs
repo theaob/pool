@@ -1,11 +1,12 @@
-// The AoB's Pixel Pool server: serves the game and relays online matches.
-// Zero dependencies (Node 18+). Run:  node server/server.mjs  [PORT=8080]
+// The AoB's Pixel Pool online server: relays matches between the official
+// apps. It serves no game files. Zero dependencies (Node 18+).
+// Run:  node server/server.mjs  [PORT=8080]
 //
 // Settings (environment variables, all optional):
 //   PORT             listen port (8080)
 //   ACCESS_KEY       if set, clients must connect to /ws?key=<ACCESS_KEY>
-//   ALLOWED_ORIGINS  comma-separated browser origins allowed to connect, e.g.
-//                    https://pool.example.com,https://appassets.pixelpool.local
+//   ALLOWED_ORIGINS  comma-separated web origins allowed to connect
+//                    (default: only the apps, https://appassets.pixelpool.local)
 //   TRUST_PROXY      1 = take the client IP from X-Forwarded-For (only behind
 //                    your own reverse proxy, e.g. Caddy);
 //                    cloudflare = from CF-Connecting-IP (behind a Cloudflare
@@ -18,43 +19,20 @@
 //   any other message is relayed to the other player in the room.
 //   when a player disconnects the other gets {t:'left'}.
 import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SERVE = ['index.html', 'manifest.webmanifest', 'sw.js', 'src', 'icons'];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css' };
 const MAX_MSG = 64 * 1024, MAX_ROOMS = 5000, MAX_CONNS = 2000;
 const ENV = process.env;
 const ACCESS_KEY = ENV.ACCESS_KEY || '';
-const ORIGINS = (ENV.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+export const APP_ORIGIN = 'https://appassets.pixelpool.local';
+const ORIGINS = (ENV.ALLOWED_ORIGINS || APP_ORIGIN).split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 const TRUST_PROXY = ENV.TRUST_PROXY === 'cloudflare' ? 'cf' : ENV.TRUST_PROXY === '1';
 const MAX_PER_IP = +ENV.MAX_CONN_PER_IP || 8;
 const MSG_RATE = 40, MSG_BURST = 80;          // messages per second per connection
 const JOIN_FAILS = 10, JOIN_WINDOW = 60000;    // wrong codes per IP per minute
-const SEC_HEADERS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'",
-};
-
-function serveStatic(req, res) {
-  let rel;
-  try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html'; }
-  catch (e) { res.writeHead(400).end(); return; }
-  const file = path.resolve(ROOT, rel);
-  const top = path.relative(ROOT, file).split(path.sep)[0];
-  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SEC_HEADERS).end(); return; }
-  if (!file.startsWith(ROOT + path.sep) || !SERVE.includes(top)) { res.writeHead(404, SEC_HEADERS).end('not found'); return; }
-  fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404, SEC_HEADERS).end('not found'); return; }
-    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    if (req.method === 'HEAD') { res.end(); return; }
-    fs.createReadStream(file).pipe(res);
-  });
-}
+const HEADERS = { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
 
 // ------------------------------------------------------------ websocket
 function frame(data, op = 1) {
@@ -181,11 +159,14 @@ function clientIp(req) {
   return req.socket.remoteAddress || '?';
 }
 
-export function startServer(port = 8080) {
-  const conns = new Set();
+// opts.origins replaces ALLOWED_ORIGINS; opts.onRequest handles other HTTP
+// requests (only tools/dev.mjs uses it, to serve the game while developing).
+export function startServer(port = 8080, opts = {}) {
+  const conns = new Set(), origins = opts.origins || ORIGINS;
   const server = http.createServer((req, res) => {
-    if (req.url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
-    serveStatic(req, res);
+    if (req.url === '/healthz') { res.writeHead(200, HEADERS).end('ok'); return; }
+    if (opts.onRequest) { opts.onRequest(req, res); return; }
+    res.writeHead(404, HEADERS).end('not found');
   });
   server.on('upgrade', (req, sock) => {
     const key = req.headers['sec-websocket-key'];
@@ -194,7 +175,7 @@ export function startServer(port = 8080) {
     const given = url.searchParams.get('key') || '', ip = clientIp(req);
     let deny = '';
     if (ACCESS_KEY && !sameSecret(given, ACCESS_KEY)) deny = given ? 'WRONG ACCESS KEY' : 'ACCESS KEY NEEDED';
-    else if (ORIGINS.length && req.headers.origin && !ORIGINS.includes(req.headers.origin)) deny = 'APP NOT ALLOWED';
+    else if (req.headers.origin && !origins.includes(req.headers.origin)) deny = 'APP NOT ALLOWED';
     else if (conns.size >= MAX_CONNS || (perIp.get(ip) || 0) >= MAX_PER_IP) deny = 'TOO MANY CONNECTIONS';
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     sock.on('error', () => {});
@@ -231,5 +212,5 @@ export function startServer(port = 8080) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
-  startServer(port).then(() => console.log(`The AoB's Pixel Pool on http://localhost:${port}  (online play: ws://localhost:${port}/ws)`));
+  startServer(port).then(() => console.log(`Pixel Pool online server: ws://localhost:${port}/ws`));
 }

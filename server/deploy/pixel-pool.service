@@ -1,7 +1,7 @@
 # systemd unit: copy to /etc/systemd/system/pixel-pool.service, adjust
 # WorkingDirectory/User, then: systemctl enable --now pixel-pool
 [Unit]
-Description=Pixel Pool game + online server
+Description=Pixel Pool online server
 After=network.target
 
 [Service]

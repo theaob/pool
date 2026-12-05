@@ -1,15 +1,15 @@
 # The AoB's Pixel Pool
 
-A mobile-first pool game (8-ball, 9-ball, time attack, trick shots, online play) with a **pixel-art** look and a **cel-shaded (toon)** look. It is plain HTML5 and ES modules with no dependencies and no build step, and it can be installed as a PWA.
+A mobile pool game (8-ball, 9-ball, time attack, trick shots, online play) with a **pixel-art** look and a **cel-shaded (toon)** look. It ships as official apps only (Android today, see [Android](#android)); there is no web version. The game itself is plain HTML5 and ES modules with no dependencies and no build step, wrapped in a native app.
 
-## Play
+## Develop
 
 ```sh
-npm start            # node server/server.mjs (game + online play), port 8080 or $PORT
-# open http://localhost:8080 (on a phone: http://<your-ip>:8080)
+npm run dev          # tools/dev.mjs: the game + a local online server, port 8080 or $PORT
+# open http://localhost:8080 in a desktop browser
 ```
 
-Any static file server also works for everything except online play.
+The development server is for working on the game only; it isn't a way to host it. A page opened from `localhost` plays online through that local server; everything else uses the official server.
 
 ### Modes
 
@@ -34,19 +34,19 @@ You earn coins for playing: wins vs CPU (20 / 40 / 80 by difficulty), online win
 | Retro balls | Time attack under 2:30 |
 | Gold dust chalk | Earn 12 trick shot stars |
 
-Every item is a palette swap, so everything keeps the pixel and cel-shaded look. Progress is saved in the browser's local storage.
+Every item is a palette swap, so everything keeps the pixel and cel-shaded look. Progress is saved on the device.
 
 ### Online play
 
 Tap **MULTIPLAYER > ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
 
-Online play needs the small relay server in `server/server.mjs`. It has no dependencies (Node 18+) and also serves the game:
+The apps play online only through the official server, `wss://pool.onurbaykal.com/ws`. Players can't change the server or enter an access key; both are built into the app.
+
+The server is the small relay in `server/server.mjs` (no dependencies, Node 18+). It only relays matches and serves no game files:
 
 ```sh
-PORT=8080 node server/server.mjs
+PORT=8080 npm run server
 ```
-
-The browser version connects to the server it was loaded from. Players on the same Wi-Fi can open `http://<your-ip>:8080`. To play over the internet, deploy the server anywhere that runs Node and supports WebSockets (put it behind HTTPS so it is `wss://`).
 
 #### Hosting the server
 
@@ -58,7 +58,7 @@ You need a machine with a public address (a VPS, a home server with ports forwar
 - **Docker only:** `docker run -d --restart unless-stopped -p 8080:8080 -e ACCESS_KEY=... ghcr.io/theaob/pixel-pool:latest`, or build it yourself with `docker build -t pixel-pool .`. Put your own HTTPS proxy in front. The prebuilt image (amd64 and arm64, built by `.github/workflows/docker.yml` on every push) is **private**: on the server, first run `docker login ghcr.io -u <github-user>` with a GitHub token that has only the `read:packages` scope.
 - **Plain Node 18+:** copy the repo to `/opt/pixel-pool`, install `server/deploy/pixel-pool.service` as a systemd unit, and put `server/deploy/Caddyfile` (or nginx with WebSocket upgrade headers) in front of it.
 
-Check it with `curl https://pool.example.com/healthz` (prints `ok`). The game itself is then also playable at `https://pool.example.com`.
+Check it with `curl https://pool.example.com/healthz` (prints `ok`). Everything else except `/ws` answers 404.
 
 #### Keeping the server private
 
@@ -67,7 +67,7 @@ The source code in this repository is public, so the server's protection comes f
 | Variable | Effect |
 |---|---|
 | `ACCESS_KEY` | **Recommended.** Only clients that connect to `/ws?key=<ACCESS_KEY>` get in; everyone else is refused. Generate one with `openssl rand -hex 16` |
-| `ALLOWED_ORIGINS` | Browser pages allowed to connect, e.g. `https://pool.example.com,https://appassets.pixelpool.local` (the second one is the Android app). Stops other websites from using your server |
+| `ALLOWED_ORIGINS` | Web origins allowed to connect. The default is only the apps (`https://appassets.pixelpool.local`), so websites can't use your server; you normally don't set it |
 | `TRUST_PROXY` | `1`: read client IPs from your reverse proxy's X-Forwarded-For (set in the Caddy compose file and systemd unit). `cloudflare`: read them from CF-Connecting-IP (Cloudflare tunnel). Don't set it if the server is exposed directly |
 | `MAX_CONN_PER_IP` | Simultaneous connections per IP (default 8) |
 
@@ -75,7 +75,7 @@ Always on: 10 wrong game codes per IP per minute, then joining is blocked for th
 
 Building the key into the Android app: put `accessKey=<ACCESS_KEY>` in `android/online.properties` (ignored by git), or set the `PIXELPOOL_ACCESS_KEY` environment variable, then build. GitHub Actions uses the repository secret `PIXELPOOL_ACCESS_KEY` if you add one; in a public repository anyone signed in to GitHub can download those APKs, and with them the key.
 
-Players never enter the key or the server address: both come only from the build. The Android app has the key built in. The browser version served by the server has no key, so with `ACCESS_KEY` set, online play works only in the app. Don't commit the key to `src/config.js` in this public repository. The key is never shown on screen, but anyone you give it to (or who takes apart an APK with it built in) can use it, so change it if it leaks.
+Players never enter the key or the server address: both come only from the build. The Android app has the key built in. Don't commit the key to `src/config.js` in this public repository. The key is never shown on screen, but anyone you give it to (or who takes apart an APK with it built in) can use it, so change it if it leaks.
 
 The Android app isn't loaded from a server, so it needs an address. It is set to the official server, `wss://pool.onurbaykal.com/ws`, in `src/config.js` and can only be changed there, before building. The app needs a secure `wss://` address (plain `ws://` is blocked inside the app).
 
@@ -147,7 +147,8 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/items.js` | Locker items (palette swaps), buying, equipping, achievement unlocks |
 | `src/store.js` | Saved progress: coins, items, stats |
 | `src/net.js`, `src/config.js` | Online client and server address |
-| `server/server.mjs` | Static file server + WebSocket room relay for online play |
+| `server/server.mjs` | WebSocket room relay for online play |
+| `tools/dev.mjs` | Development server: the game files plus the relay, on localhost |
 | `src/ai.js` | CPU player: finds shots by geometry, then simulates each candidate with the physics to choose the best one; difficulty profiles |
 | `src/draw.js` | Cel-shaded balls, cue stick, shadows |
 | `src/audio.js` | Synthesized WebAudio sound effects |

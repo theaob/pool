@@ -1354,5 +1354,3 @@ window.__onBack = () => {
 };
 window.__onAppPause = () => { if (canPause() && !online()) G.paused = true; };
 
-const nativeApp = navigator.userAgent.includes('PixelPoolApp');
-if (!nativeApp && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

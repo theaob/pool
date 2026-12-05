@@ -1,5 +1,5 @@
 # For a server behind a Cloudflare tunnel: Cloudflare provides HTTPS/wss, so
-# no Caddy and no open ports. The game listens on 127.0.0.1:${HOST_PORT}.
+# no Caddy and no open ports. The server listens on 127.0.0.1:${HOST_PORT}.
 #   docker compose -f server/deploy/docker-compose.cloudflare.yml --env-file server/deploy/.env up -d --build
 # Then route your tunnel's public hostname to http://localhost:${HOST_PORT}
 # (or to http://pixel-pool:8080 if cloudflared runs in Docker on the same network).
@@ -12,5 +12,4 @@ services:
     ports: ["127.0.0.1:${HOST_PORT:-8080}:8080"]
     environment:
       ACCESS_KEY: ${ACCESS_KEY:-}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       TRUST_PROXY: cloudflare               # real player IPs come in CF-Connecting-IP

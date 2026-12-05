@@ -2,12 +2,10 @@
 import { ONLINE_SERVER, ONLINE_KEY } from './config.js';
 
 export function serverUrl() {
-  // Always the official server: a page loaded from it talks back to it, and
-  // the app uses the address built into src/config.js. Players can't change it.
-  let u = '';
-  if ((location.protocol === 'http:' || location.protocol === 'https:') && !location.host.endsWith('.pixelpool.local'))
-    u = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-  u = u || ONLINE_SERVER;
+  // Always the official server built into src/config.js; players can't change
+  // it. Only the local development server (npm run dev) is used instead.
+  const dev = location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const u = dev ? `ws://${location.host}/ws` : ONLINE_SERVER;
   // The access key only comes from the build (src/config.js), never from players.
   return u && ONLINE_KEY ? u + '?key=' + encodeURIComponent(ONLINE_KEY) : u;
 }

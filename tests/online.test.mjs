@@ -10,7 +10,22 @@ const open = url => new Promise((res, rej) => {
   ws.onopen = () => res(ws); ws.onerror = rej;
 });
 
-test('server: rooms, relay, leave and static files', async () => {
+// opens /ws with a given Origin header; resolves to the refusal message or null
+const refusal = (port, origin) => import('node:http').then(http => new Promise((res, rej) => {
+  const req = http.request({ port, path: '/ws', headers: {
+    Connection: 'Upgrade', Upgrade: 'websocket', Origin: origin,
+    'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } });
+  req.on('upgrade', (r, sock, head) => {
+    let got = false;
+    const read = d => { got = true; sock.destroy(); res(JSON.parse(d.subarray(2, 2 + (d[1] & 127)).toString()).msg); };
+    if (head.length) { read(head); return; }
+    sock.once('data', read);
+    setTimeout(() => { if (!got) { sock.destroy(); res(null); } }, 300);
+  });
+  req.on('error', rej); req.end();
+}));
+
+test('server: rooms, relay, leave, origins and no static files', async () => {
   const server = await startServer(0);
   const port = server.address().port, url = `ws://localhost:${port}/ws`;
   try {
@@ -28,10 +43,12 @@ test('server: rooms, relay, leave and static files', async () => {
     b.close();
     assert.equal((await a.next()).t, 'left');
     a.close();
-    assert.equal((await fetch(`http://localhost:${port}/`)).status, 200);
-    assert.equal((await fetch(`http://localhost:${port}/src/main.js`)).status, 200);
-    assert.equal((await fetch(`http://localhost:${port}/package.json`)).status, 404);
-    assert.equal((await fetch(`http://localhost:${port}/src/%2e%2e/package.json`)).status, 404);
+    // relay only: no game files, and only the apps' origin may connect
+    assert.equal((await fetch(`http://localhost:${port}/`)).status, 404);
+    assert.equal((await fetch(`http://localhost:${port}/src/main.js`)).status, 404);
+    assert.equal(await (await fetch(`http://localhost:${port}/healthz`)).text(), 'ok');
+    assert.equal(await refusal(port, 'https://appassets.pixelpool.local'), null);
+    assert.equal(await refusal(port, 'https://evil.example'), 'APP NOT ALLOWED');
   } finally { server.close(); }
 });
 
@@ -80,7 +97,7 @@ test('server: access key, origin check, code guessing and flood limits', async (
     const closed = new Promise(r => { f.onclose = r; });
     for (let i = 0; i < 500; i++) f.put({ t: 'aim' });
     await closed; // flooding gets the connection dropped
-    const res = await fetch(`http://localhost:${port}/`);
+    const res = await fetch(`http://localhost:${port}/healthz`);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   } finally { proc.kill(); }
 });
