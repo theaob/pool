@@ -9,7 +9,7 @@ import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
-import { Net, serverUrl } from './net.js';
+import { Net, serverUrl, inviteLink } from './net.js';
 
 const BASE_W = 216, MIN_H = 444, MAX_H = 640, HUD_T = 26, HUD_B = 62;
 let W = BASE_W;
@@ -1120,11 +1120,18 @@ function drawLobby() {
     drawTextC(fb, W / 2, y - 10, `HOSTING ${GAME_NAME[O.intent.host]}`, C.text);
     drawTextC(fb, W / 2, y + 4, 'GAME CODE', C.dim);
     goldTitle(O.code || '----', y + 17, 5);
-    drawTextC(fb, W / 2, y + 52, 'TELL YOUR RIVAL', C.text);
-    drawTextC(fb, W / 2, y + 63, 'THIS CODE', C.text);
+    if (O.code) button(BX + 5, y + 52, 100, 20, 'SHARE LINK', () => shareInvite(O), C.green);
     drawTextC(fb, W / 2, y + 78, 'WAITING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.dim);
   } else drawTextC(fb, W / 2, y + 20, 'JOINING ' + O.code + '...', C.text);
   button(BX + 20, y + 100, 70, 20, 'CANCEL', () => { ONLINE.stop(); G.online = null; G.menu = 'online'; }, C.red);
+}
+
+// Send the game's invite link through the phone's share sheet.
+function shareInvite(O) {
+  const url = inviteLink(O.code), text = `Play ${GAME_NAME[O.intent.host].toLowerCase()} with me in Pixel Pool! ${url}`;
+  if (window.PixelPoolNative?.share) { window.PixelPoolNative.share(text); return; }
+  if (navigator.share) { navigator.share({ text }).catch(() => {}); return; }
+  navigator.clipboard?.writeText(url).then(() => toast('LINK COPIED', C.gold), () => toast(url, C.gold));
 }
 
 // ----------------------------------------------------------------- locker
@@ -1343,6 +1350,15 @@ window.__pool = { G, sim, save, newGame, startTrick, ONLINE, tick: (n, dt = 1 / 
 // toggles the pause menu; the game pauses when the app goes to the background.
 const canPause = () => G.scene === 'game' && G.phase !== 'over';
 const PARENT = { play: 'main', cpu: 'play', tricks: 'play', multi: 'main', pass: 'multi', online: 'multi', join: 'online', options: 'main' };
+// The app was opened from an invite link (https://<server>/join/1234).
+window.__onJoinLink = code => {
+  code = String(code);
+  if (!/^\d{4}$/.test(code)) return;
+  if (G.online?.code === code && G.online.state !== 'error' && G.online.state !== 'left') return; // already in it
+  toMenu('online');
+  ONLINE.start({ join: code });
+};
+
 window.__onBack = () => {
   if (G.paused) { G.paused = false; return true; }
   if (G.scene === 'locker') { G.scene = 'title'; return true; }

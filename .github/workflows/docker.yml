@@ -2,7 +2,7 @@ name: Server image
 
 on:
   push:
-    paths: ['Dockerfile', '.dockerignore', 'server/**', '.github/workflows/docker.yml']
+    paths: ['Dockerfile', '.dockerignore', 'server/**', 'icons/icon-512.png', '.github/workflows/docker.yml']
   workflow_dispatch:
 
 permissions:
@@ -55,3 +55,4 @@ jobs:
           docker run -d --name pp -p 8080:8080 ghcr.io/${{ github.repository_owner }}/pixel-pool:latest
           for i in $(seq 1 20); do curl -fs localhost:8080/healthz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/)" = 404   # serves no game files
+          curl -fs localhost:8080/join/1234 | grep -q 'Open in Pixel Pool'   # invite page

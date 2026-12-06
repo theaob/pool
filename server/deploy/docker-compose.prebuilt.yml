@@ -13,4 +13,5 @@ services:
     ports: ["127.0.0.1:8787:8080"]      # only reachable through the tunnel
     environment:
       ACCESS_KEY: ${ACCESS_KEY:?put ACCESS_KEY=... in .env}
+      # ANDROID_CERT_SHA256: AB:CD:...    # app signing fingerprint: invite links open the app directly
       TRUST_PROXY: cloudflare           # real player IPs from Cloudflare

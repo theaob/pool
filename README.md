@@ -40,6 +40,8 @@ Every item is a palette swap, so everything keeps the pixel and cel-shaded look.
 
 Tap **MULTIPLAYER > ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
 
+**Invite links:** while hosting, tap **SHARE LINK** to send `https://pool.onurbaykal.com/join/1234` through any app. Tapping the link opens Pixel Pool and joins the game straight away. If the phone opens the link in the browser instead, the page there has an **Open in Pixel Pool** button (or a link to get the app) and shows the code to type in.
+
 The apps play online only through the official server, `wss://pool.onurbaykal.com/ws`. Players can't change the server or enter an access key; both are built into the app.
 
 The server is the small relay in `server/server.mjs` (no dependencies, Node 18+). It only relays matches and serves no game files:
@@ -70,6 +72,7 @@ The source code in this repository is public, so the server's protection comes f
 | `ALLOWED_ORIGINS` | Web origins allowed to connect. The default is only the apps (`https://appassets.pixelpool.local`), so websites can't use your server; you normally don't set it |
 | `TRUST_PROXY` | `1`: read client IPs from your reverse proxy's X-Forwarded-For (set in the Caddy compose file and systemd unit). `cloudflare`: read them from CF-Connecting-IP (Cloudflare tunnel). Don't set it if the server is exposed directly |
 | `MAX_CONN_PER_IP` | Simultaneous connections per IP (default 8) |
+| `ANDROID_CERT_SHA256` | SHA-256 fingerprint of the app's signing certificate (comma-separate several). Published at `/.well-known/assetlinks.json` so Android opens invite links in the app without asking (App Links). With Google Play App Signing, use the fingerprint from Play Console > Setup > App signing; for your own release key, `keytool -list -v -keystore android/release.jks` |
 
 Always on: 10 wrong game codes per IP per minute, then joining is blocked for that minute; connections that send more than 40 messages a second are dropped; messages are capped at 64 KB; the server only serves the game's own files; and pages are sent with strict security headers.
 

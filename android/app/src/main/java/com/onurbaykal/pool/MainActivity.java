@@ -3,6 +3,8 @@ package com.onurbaykal.pool;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.res.AssetManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -38,6 +40,9 @@ public class MainActivity extends Activity {
     private WebView web;
     /** Camera cutout safe area in CSS px, read by the game via PixelPoolNative.safeInsets(). */
     private volatile String safeInsets = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0}";
+    /** Game code from an invite link, handed to the game once the page has loaded. */
+    private String pendingJoin;
+    private boolean pageReady;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -59,13 +64,45 @@ public class MainActivity extends Activity {
             updateSafeInsets(insets);
             return v.onApplyWindowInsets(insets);
         });
-        web.setWebViewClient(new AssetClient(getAssets()));
-        web.setWebChromeClient(new WebChromeClient()); // shows prompt() for the server address
+        web.setWebViewClient(new AssetClient(getAssets()) {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                deliverJoin();
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient());
         setContentView(web);
         hideSystemBars();
 
         if (state != null) web.restoreState(state);
-        else web.loadUrl(ORIGIN + "index.html");
+        else {
+            pendingJoin = joinCode(getIntent());
+            web.loadUrl(ORIGIN + "index.html");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String code = joinCode(intent);
+        if (code != null) { pendingJoin = code; deliverJoin(); }
+    }
+
+    /** The 4-digit game code in https://<server>/join/1234 or pixelpool://join/1234, else null. */
+    private static String joinCode(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        Uri u = intent.getData();
+        if (u == null || u.getPath() == null) return null;
+        String p = "pixelpool".equals(u.getScheme()) ? u.getPath() : u.getPath().replaceFirst("^/join", "");
+        p = p.replaceAll("^/+|/+$", "");
+        return p.matches("\\d{4}") ? p : null;
+    }
+
+    private void deliverJoin() {
+        if (!pageReady || pendingJoin == null) return;
+        web.evaluateJavascript("window.__onJoinLink && window.__onJoinLink('" + pendingJoin + "')", null);
+        pendingJoin = null;
     }
 
     @Override
@@ -150,7 +187,6 @@ public class MainActivity extends Activity {
             MIME.put("css", "text/css");
             MIME.put("png", "image/png");
             MIME.put("json", "application/json");
-            MIME.put("webmanifest", "application/manifest+json");
         }
         private final AssetManager assets;
         AssetClient(AssetManager assets) { this.assets = assets; }
@@ -188,6 +224,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String safeInsets() { return safeInsets; }
+
+        /** Opens the phone's share sheet with an invite message. */
+        @JavascriptInterface
+        public void share(String text) {
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(send, null));
+            });
+        }
 
         @SuppressWarnings("deprecation")
         @JavascriptInterface

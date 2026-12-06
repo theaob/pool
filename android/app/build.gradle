@@ -8,12 +8,16 @@ def webRoot = rootProject.file('..')
 def webAssets = layout.buildDirectory.dir('generated/web-assets')
 // Online server access key, built into the app (never committed): taken from
 // the PIXELPOOL_ACCESS_KEY environment variable or android/online.properties
-// (accessKey=...). Without one, players enter it in OPTIONS > ACCESS KEY.
+// (accessKey=...). Without one, the app can't play online on a private server.
 def onlineProps = new Properties()
 def onlineFile = rootProject.file('online.properties')
 if (onlineFile.exists()) onlineFile.withInputStream { onlineProps.load(it) }
 def accessKey = (System.getenv('PIXELPOOL_ACCESS_KEY') ?: onlineProps['accessKey'] ?: '').trim()
 if (!(accessKey ==~ /[A-Za-z0-9_.~-]*/)) throw new GradleException('The access key may only use letters, digits and - _ . ~')
+
+// Invite links (https://<server>/join/1234) open the app: the host comes from
+// ONLINE_SERVER in src/config.js.
+def onlineHost = (new File(webRoot, 'src/config.js').text =~ /ONLINE_SERVER = 'wss:\/\/([^\/']+)/)[0][1]
 
 def syncWeb = tasks.register('syncWebAssets', Sync) {
     inputs.property('accessKeySet', accessKey.hashCode())
@@ -38,6 +42,7 @@ android {
     defaultConfig {
         applicationId 'com.onurbaykal.pool'
         minSdk 24
+        manifestPlaceholders = [onlineHost: onlineHost]
         targetSdk 35
         versionCode 1
         versionName '0.1.0'

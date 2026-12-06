@@ -5,6 +5,7 @@ LABEL org.opencontainers.image.source="https://github.com/theaob/pool" \
 WORKDIR /app
 COPY package.json ./
 COPY server/server.mjs ./server/
+COPY icons/icon-512.png ./server/icon.png
 ENV PORT=8080
 EXPOSE 8080
 USER node

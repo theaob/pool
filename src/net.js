@@ -10,6 +10,13 @@ export function serverUrl() {
   return u && ONLINE_KEY ? u + '?key=' + encodeURIComponent(ONLINE_KEY) : u;
 }
 
+// Link that opens the app and joins game `code`; the server answers it with a
+// small page that hands over to the app (see server/server.mjs).
+export function inviteLink(code) {
+  const u = serverUrl().split('?')[0];
+  return u.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws$/, '') + '/join/' + code;
+}
+
 export class Net {
   constructor(onMsg, onState) {
     this.onMsg = onMsg; this.onState = onState; this.ws = null; this.queue = [];

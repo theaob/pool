@@ -12,6 +12,13 @@
 //                    cloudflare = from CF-Connecting-IP (behind a Cloudflare
 //                    tunnel; don't expose the port any other way)
 //   MAX_CONN_PER_IP  simultaneous connections per IP (8)
+//   ANDROID_CERT_SHA256  SHA-256 fingerprint(s) of the app's signing
+//                    certificate, comma-separated; published in
+//                    /.well-known/assetlinks.json so invite links open the
+//                    app directly (Android App Links)
+//
+// Invite links: GET /join/1234 answers a small page that opens the app and
+// joins game 1234 (the app also opens these links directly once verified).
 //
 // WebSocket endpoint /ws. Each match is a room with a 4-digit code:
 //   client -> {t:'create', name, game}         server -> {t:'created', code}
@@ -19,6 +26,7 @@
 //   any other message is relayed to the other player in the room.
 //   when a player disconnects the other gets {t:'left'}.
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +40,44 @@ const TRUST_PROXY = ENV.TRUST_PROXY === 'cloudflare' ? 'cf' : ENV.TRUST_PROXY ==
 const MAX_PER_IP = +ENV.MAX_CONN_PER_IP || 8;
 const MSG_RATE = 40, MSG_BURST = 80;          // messages per second per connection
 const JOIN_FAILS = 10, JOIN_WINDOW = 60000;    // wrong codes per IP per minute
+const APP_ID = 'com.onurbaykal.pool';
+const STORE = `https://play.google.com/store/apps/details?id=${APP_ID}`;
+const CERTS = (ENV.ANDROID_CERT_SHA256 || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ICON = [path.join(HERE, 'icon.png'), path.join(HERE, '../icons/icon-512.png')].find(f => fs.existsSync(f));
+const ICON_DATA = ICON ? fs.readFileSync(ICON) : null;
+const PAGE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'",
+};
 const HEADERS = { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
+
+// The page behind an invite link, for when the app didn't open it directly:
+// a button that opens the app (or the store if it isn't installed).
+function invitePage(code, base) {
+  const open = `intent://join/${code}#Intent;scheme=pixelpool;package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(STORE)};end`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join my Pixel Pool game</title>
+<meta property="og:title" content="Join my Pixel Pool game">
+<meta property="og:description" content="Game code ${code}. Tap to join in the Pixel Pool app.">
+${ICON_DATA && base ? `<meta property="og:image" content="${base}/icon.png">` : ''}
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1f1730;color:#f4ecd8;font:16px/1.4 system-ui,sans-serif;text-align:center}
+main{padding:24px;max-width:320px}img{width:96px;height:96px;image-rendering:pixelated}
+h1{font-size:20px;margin:12px 0 4px}.code{font:700 44px/1 monospace;letter-spacing:6px;color:#f7c948;margin:12px 0 20px}
+a.b{display:block;padding:14px;border-radius:6px;background:#3ec46d;color:#10202a;font-weight:700;text-decoration:none;margin:10px 0}
+a.s{background:#4a3d66;color:#f4ecd8}p{color:#a99cc0;font-size:14px}
+</style></head><body><main>
+${ICON_DATA ? '<img src="/icon.png" alt="">' : ''}
+<h1>Join my Pixel Pool game</h1>
+<div class="code">${code}</div>
+<a class="b" href="${open}">Open in Pixel Pool</a>
+<a class="b s" href="${STORE}">Get the app</a>
+<p>Or open Pixel Pool, tap MULTIPLAYER &gt; ONLINE &gt; JOIN GAME and enter the code.</p>
+</main></body></html>`;
+}
 
 // ------------------------------------------------------------ websocket
 function frame(data, op = 1) {
@@ -165,6 +210,26 @@ export function startServer(port = 8080, opts = {}) {
   const conns = new Set(), origins = opts.origins || ORIGINS;
   const server = http.createServer((req, res) => {
     if (req.url === '/healthz') { res.writeHead(200, HEADERS).end('ok'); return; }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const join = /^\/join\/(\d{4})\/?(\?.*)?$/.exec(req.url);
+      if (join) {
+        const host = /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? req.headers.host : '';
+        const base = host && (/^(localhost|127\.)/.test(host) ? 'http://' : 'https://') + host;
+        res.writeHead(200, PAGE_HEADERS).end(req.method === 'HEAD' ? '' : invitePage(join[1], base));
+        return;
+      }
+      if (req.url === '/icon.png' && ICON_DATA) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).end(ICON_DATA);
+        return;
+      }
+      if (req.url === '/.well-known/assetlinks.json' && CERTS.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' }).end(JSON.stringify([{
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: { namespace: 'android_app', package_name: APP_ID, sha256_cert_fingerprints: CERTS },
+        }]));
+        return;
+      }
+    }
     if (opts.onRequest) { opts.onRequest(req, res); return; }
     res.writeHead(404, HEADERS).end('not found');
   });

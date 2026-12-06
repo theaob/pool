@@ -47,6 +47,11 @@ test('server: rooms, relay, leave, origins and no static files', async () => {
     assert.equal((await fetch(`http://localhost:${port}/`)).status, 404);
     assert.equal((await fetch(`http://localhost:${port}/src/main.js`)).status, 404);
     assert.equal(await (await fetch(`http://localhost:${port}/healthz`)).text(), 'ok');
+    // invite links: a page that opens the app and joins that game
+    const invite = await (await fetch(`http://localhost:${port}/join/4321`)).text();
+    assert.match(invite, /intent:\/\/join\/4321#Intent;scheme=pixelpool;package=com\.onurbaykal\.pool;/);
+    assert.equal((await fetch(`http://localhost:${port}/join/43210`)).status, 404);
+    assert.equal((await fetch(`http://localhost:${port}/join/<b>`)).status, 404);
     assert.equal(await refusal(port, 'https://appassets.pixelpool.local'), null);
     assert.equal(await refusal(port, 'https://evil.example'), 'APP NOT ALLOWED');
   } finally { server.close(); }
@@ -73,7 +78,7 @@ test('server: access key, origin check, code guessing and flood limits', async (
   const { spawn } = await import('node:child_process');
   const port = 18000 + Math.floor(Math.random() * 1000);
   const proc = spawn(process.execPath, ['server/server.mjs'], {
-    env: { ...process.env, PORT: String(port), ACCESS_KEY: 's3cret', ALLOWED_ORIGINS: 'https://ok.example' },
+    env: { ...process.env, PORT: String(port), ACCESS_KEY: 's3cret', ALLOWED_ORIGINS: 'https://ok.example', ANDROID_CERT_SHA256: 'ab:cd' },
   });
   await new Promise(r => proc.stdout.once('data', r));
   // the server says why it refuses, then closes; an accepted client gets a room
@@ -97,6 +102,8 @@ test('server: access key, origin check, code guessing and flood limits', async (
     const closed = new Promise(r => { f.onclose = r; });
     for (let i = 0; i < 500; i++) f.put({ t: 'aim' });
     await closed; // flooding gets the connection dropped
+    const links = await (await fetch(`http://localhost:${port}/.well-known/assetlinks.json`)).json();
+    assert.deepEqual(links[0].target, { namespace: 'android_app', package_name: 'com.onurbaykal.pool', sha256_cert_fingerprints: ['AB:CD'] });
     const res = await fetch(`http://localhost:${port}/healthz`);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   } finally { proc.kill(); }
