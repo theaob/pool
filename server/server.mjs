@@ -12,6 +12,8 @@
 //                    cloudflare = from CF-Connecting-IP (behind a Cloudflare
 //                    tunnel; don't expose the port any other way)
 //   MAX_CONN_PER_IP  simultaneous connections per IP (8)
+//   RATINGS_FILE     where hidden QUICK MATCH ratings are saved (JSON);
+//                    in memory only if unset
 //   ANDROID_CERT_SHA256  SHA-256 fingerprint(s) of the app's signing
 //                    certificate, comma-separated; published in
 //                    /.well-known/assetlinks.json so invite links open the
@@ -23,6 +25,11 @@
 // WebSocket endpoint /ws. Each match is a room with a 4-digit code:
 //   client -> {t:'create', name, game}         server -> {t:'created', code}
 //   client -> {t:'join', code, name}           both   -> {t:'start', seat, code, game, names}
+//   client -> {t:'quick', id, seed}            server -> {t:'queued'}, later {t:'start', ...}
+//     QUICK MATCH: pairs players by a hidden rating (server/ratings.mjs);
+//     {t:'unqueue'} leaves the queue. In those rooms both players send
+//     {t:'over', winner: seat} at the end of a game; when they agree, the
+//     ratings move. Leaving during a game counts as a loss.
 //   any other message is relayed to the other player in the room.
 //   when a player disconnects the other gets {t:'left'}.
 import http from 'node:http';
@@ -30,6 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { Ratings, pairUp, validId } from './ratings.mjs';
 
 const MAX_MSG = 64 * 1024, MAX_ROOMS = 5000, MAX_CONNS = 2000;
 const ENV = process.env;
@@ -156,10 +164,40 @@ function newCode() {
   return null;
 }
 
+const queue = []; // QUICK MATCH: [{ conn, id, rating, since }]
+let ratings = new Ratings();
+
+function unqueue(conn) {
+  const i = queue.findIndex(e => e.conn === conn);
+  if (i >= 0) queue.splice(i, 1);
+}
+
+function matchmake() {
+  for (const [a, b] of pairUp(queue)) {
+    const code = newCode();
+    if (!code) { queue.push(a, b); return; }
+    const room = { code, players: [a.conn, b.conn], game: '8ball', names: ['PLAYER', 'PLAYER'],
+      rated: true, ids: [a.id, b.id], inGame: false, reports: [] };
+    rooms.set(code, room); a.conn.room = b.conn.room = room;
+    room.players.forEach((p, seat) => p.send({ t: 'start', seat, code, game: room.game, names: room.names }));
+  }
+}
+
+// a rated game ended: both players' reports agree on the winner's seat
+function settle(room, winner) {
+  ratings.record(room.ids[winner], room.ids[1 - winner]);
+  room.inGame = false; room.reports = [];
+}
+
 function leave(conn) {
+  unqueue(conn);
   const room = conn.room; if (!room) return;
   conn.room = null;
   const other = room.players.find(p => p !== conn);
+  if (room.rated && room.inGame && other) { // quitting a rated game loses it, unless the rival already said otherwise
+    const os = room.players.indexOf(other), rep = room.reports[os];
+    settle(room, rep === 0 || rep === 1 ? rep : os);
+  }
   rooms.delete(room.code);
   if (other) { other.room = null; other.send({ t: 'left' }); }
 }
@@ -185,9 +223,26 @@ function onMessage(conn, msg) {
     leave(conn);
     room.players.push(conn); room.names.push(clean(msg.name)); conn.room = room;
     room.players.forEach((p, seat) => p.send({ t: 'start', seat, code: room.code, game: room.game, names: room.names }));
+  } else if (msg.t === 'quick') {
+    leave(conn);
+    if (!validId(msg.id)) return conn.send({ t: 'error', msg: 'PLEASE UPDATE THE APP' });
+    for (const e of queue.filter(e => e.id === msg.id)) { unqueue(e.conn); e.conn.send({ t: 'error', msg: 'SEARCHING ELSEWHERE' }); }
+    const seed = msg.seed && typeof msg.seed === 'object' ? { medium: +msg.seed.medium || 0, hard: +msg.seed.hard || 0 } : {};
+    queue.push({ conn, id: msg.id, rating: ratings.get(msg.id, seed).r, since: Date.now() });
+    conn.send({ t: 'queued' });
+    matchmake();
+  } else if (msg.t === 'unqueue') {
+    unqueue(conn);
   } else if (msg.t === 'leave') {
     leave(conn);
+  } else if (msg.t === 'over') {
+    const room = conn.room;
+    if (!room?.rated || !room.inGame || (msg.winner !== 0 && msg.winner !== 1)) return;
+    const seat = room.players.indexOf(conn), other = room.reports[1 - seat];
+    room.reports[seat] = msg.winner;
+    if (other === 0 || other === 1) { if (other === msg.winner) settle(room, msg.winner); else { room.inGame = false; room.reports = []; } }
   } else if (conn.room) {
+    if (msg.t === 'rack' && conn.room.rated && conn.room.players[0] === conn) { conn.room.inGame = true; conn.room.reports = []; }
     const other = conn.room.players.find(p => p !== conn);
     if (other) other.send(msg);
   }
@@ -208,6 +263,8 @@ function clientIp(req) {
 // requests (only tools/dev.mjs uses it, to serve the game while developing).
 export function startServer(port = 8080, opts = {}) {
   const conns = new Set(), origins = opts.origins || ORIGINS;
+  ratings = new Ratings(opts.ratingsFile ?? ENV.RATINGS_FILE ?? '');
+  const mm = setInterval(matchmake, 1000);
   const server = http.createServer((req, res) => {
     if (req.url === '/healthz') { res.writeHead(200, HEADERS).end('ok'); return; }
     if (req.method === 'GET' || req.method === 'HEAD') {
@@ -271,11 +328,16 @@ export function startServer(port = 8080, opts = {}) {
     const now = Date.now();
     for (const [ip, f] of joinFails) if (now - f.t > JOIN_WINDOW) joinFails.delete(ip);
   }, 20000);
-  server.on('close', () => clearInterval(ping));
+  server.on('close', () => { clearInterval(ping); clearInterval(mm); ratings.flush(); });
+  server.ratings = ratings;
   return new Promise(res => server.listen(port, () => res(server)));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
-  startServer(port).then(() => console.log(`Pixel Pool online server: ws://localhost:${port}/ws`));
+  startServer(port).then(server => {
+    console.log(`Pixel Pool online server: ws://localhost:${port}/ws`);
+    const bye = () => { server.ratings.flush(); process.exit(0); };
+    process.on('SIGTERM', bye); process.on('SIGINT', bye);
+  });
 }

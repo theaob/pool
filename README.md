@@ -38,7 +38,9 @@ Every item is a palette swap, so everything keeps the pixel and cel-shaded look.
 
 ### Online play
 
-Tap **MULTIPLAYER > ONLINE**, then **HOST 8-BALL** or **HOST 9-BALL**. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
+Tap **MULTIPLAYER > ONLINE > QUICK MATCH** to play 8-ball against a stranger at your level, or **HOST 8-BALL** / **HOST 9-BALL** to play a friend. You get a 4-digit game code; your rival taps **JOIN GAME** and enters it. You watch each other aim live. Each player sees their own cloth and balls, but the rival's cue. Afterwards you can ask for a rematch (the loser breaks).
+
+**Quick match and the hidden rating:** each install has an anonymous random player id, and the server keeps an Elo rating for it that players never see. QUICK MATCH pairs the closest ratings in the queue: at first only players within 100 points, widening by 25 points a second, and after 30 seconds anyone. New players start at 1000 (1075 or 1150 if they have beaten the CPU on medium or hard) and move fast for their first 10 rated games, so beginners mostly meet beginners. A game only counts when both apps report the same winner; leaving mid-game counts as a loss. Games with friends (codes and invite links) are never rated. The server saves ratings in `RATINGS_FILE` (`/data/ratings.json` in the Docker image; keep `/data` on a volume, as the compose files do). Only hashes of the ids are stored.
 
 **Invite links:** while hosting, tap **SHARE LINK** to send `https://pool.onurbaykal.com/join/1234` through any app. Tapping the link opens Pixel Pool and joins the game straight away. If the phone opens the link in the browser instead, the page there has an **Open in Pixel Pool** button (or a link to get the app) and shows the code to type in.
 
@@ -72,6 +74,7 @@ The source code in this repository is public, so the server's protection comes f
 | `ALLOWED_ORIGINS` | Web origins allowed to connect. The default is only the apps (`https://appassets.pixelpool.local`), so websites can't use your server; you normally don't set it |
 | `TRUST_PROXY` | `1`: read client IPs from your reverse proxy's X-Forwarded-For (set in the Caddy compose file and systemd unit). `cloudflare`: read them from CF-Connecting-IP (Cloudflare tunnel). Don't set it if the server is exposed directly |
 | `MAX_CONN_PER_IP` | Simultaneous connections per IP (default 8) |
+| `RATINGS_FILE` | Where the hidden QUICK MATCH ratings are saved. Set to `/data/ratings.json` in the Docker image; in memory only (lost on restart) if unset |
 | `ANDROID_CERT_SHA256` | SHA-256 fingerprint of the app's signing certificate (comma-separate several). Published at `/.well-known/assetlinks.json` so Android opens invite links in the app without asking (App Links). With Google Play App Signing, use the fingerprint from Play Console > Setup > App signing; for your own release key, `keytool -list -v -keystore android/release.jks` |
 
 Always on: 10 wrong game codes per IP per minute, then joining is blocked for that minute; connections that send more than 40 messages a second are dropped; messages are capped at 64 KB; the server only serves the game's own files; and pages are sent with strict security headers.
@@ -150,7 +153,8 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/items.js` | Locker items (palette swaps), buying, equipping, achievement unlocks |
 | `src/store.js` | Saved progress: coins, items, stats |
 | `src/net.js`, `src/config.js` | Online client and server address |
-| `server/server.mjs` | WebSocket room relay for online play |
+| `server/server.mjs` | WebSocket room relay for online play, invite pages |
+| `server/ratings.mjs` | Hidden Elo ratings and QUICK MATCH matchmaking |
 | `tools/dev.mjs` | Development server: the game files plus the relay, on localhost |
 | `src/ai.js` | CPU player: finds shots by geometry, then simulates each candidate with the physics to choose the best one; difficulty profiles |
 | `src/draw.js` | Cel-shaded balls, cue stick, shadows |

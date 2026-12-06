@@ -10,6 +10,9 @@ services:
     container_name: pixel-pool
     restart: unless-stopped
     ports: ["127.0.0.1:${HOST_PORT:-8080}:8080"]
+    volumes: [pixel-pool-data:/data]   # hidden QUICK MATCH ratings
     environment:
       ACCESS_KEY: ${ACCESS_KEY:-}
       TRUST_PROXY: cloudflare               # real player IPs come in CF-Connecting-IP
+volumes:
+  pixel-pool-data:

@@ -6,6 +6,7 @@ services:
     image: ghcr.io/theaob/pixel-pool:latest   # prebuilt; or build locally:
     build: ../..
     restart: unless-stopped
+    volumes: [pixel-pool-data:/data]   # hidden QUICK MATCH ratings
     environment:
       ACCESS_KEY: ${ACCESS_KEY:-}           # recommended: makes the server private
       TRUST_PROXY: "1"                      # client IPs come from Caddy
@@ -17,3 +18,4 @@ services:
     volumes: [caddy_data:/data]
 volumes:
   caddy_data:
+  pixel-pool-data:

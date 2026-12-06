@@ -344,6 +344,7 @@ function finish(winner, reward = null, reason = '') {
   } else if (online()) {
     if (!lost) { save.stats.onlineWins++; rw.coins = 60; } else rw.coins = 10;
     G.online.lastWinner = winner;
+    if (G.online.intent.quick) ONLINE.send({ t: 'over', winner }); // feeds the hidden rating
   }
   addCoins(rw.coins);
   for (const name of checkUnlocks()) toast('UNLOCKED: ' + name, C.gold, 3);
@@ -359,14 +360,17 @@ const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStar
 const ONLINE = {
   net: null,
   send(m) { this.net?.send(m); },
-  start(intent) { // intent: { host: game } or { join: code }
+  start(intent) { // intent: { host: game }, { join: code } or { quick: game }
     this.stop();
     G.online = { state: 'connecting', intent, code: intent.join || '', seat: 0, error: '', result: null, mine: false, theirs: false, sentAim: 0 };
     G.menu = 'lobby';
     this.net = new Net(m => this.onMsg(m), s => this.onState(s));
     if (!this.net.connect()) return;
     if (intent.host) this.send({ t: 'create', game: intent.host, name: 'PLAYER' });
-    else this.send({ t: 'join', code: intent.join, name: 'PLAYER' });
+    else if (intent.quick) {
+      persist(); // keep the player id the server rates
+      this.send({ t: 'quick', id: save.playerId, seed: { medium: save.stats.wins.medium, hard: save.stats.wins.hard } });
+    } else this.send({ t: 'join', code: intent.join, name: 'PLAYER' });
   },
   stop() {
     if (this.net) { this.send({ t: 'leave' }); this.net.close(); this.net = null; }
@@ -391,12 +395,14 @@ const ONLINE = {
   onMsg(m) {
     const O = G.online; if (!O) return;
     if (m.t === 'created') { O.state = 'waiting'; O.code = m.code; }
+    else if (m.t === 'queued') { O.state = 'searching'; O.since = G.time; }
     else if (m.t === 'error') { O.state = 'error'; O.error = String(m.msg || 'ERROR').slice(0, 24); }
     else if (m.t === 'start') {
       O.state = 'playing'; O.seat = m.seat ? 1 : 0; O.code = m.code;
       G.mode = 'online'; G.game = m.game === '9ball' ? '9ball' : '8ball';
       G.players = [0, 1].map(s => ({ name: s === O.seat ? 'YOU' : 'RIVAL', remote: s !== O.seat, cue: s === O.seat ? save.equip.cue : 'classic', group: null }));
       this.send({ t: 'hello', cue: save.equip.cue });
+      if (O.intent.quick) toast('RIVAL FOUND!', C.gold);
       this.newRack(0);
     } else if (m.t === 'left') this.gone('RIVAL LEFT');
     else if (G.scene !== 'game' || !online()) return;
@@ -1073,12 +1079,13 @@ function drawTrickMenu() {
 function drawOnlineMenu(by) {
   const url = serverUrl();
   menuButtons([
+    ['QUICK MATCH', () => ONLINE.start({ quick: '8ball' }), C.gold],
     ['HOST 8-BALL', () => ONLINE.start({ host: '8ball' }), C.green],
     ['HOST 9-BALL', () => ONLINE.start({ host: '9ball' }), C.green],
     ['JOIN GAME', () => { G.keypad = ''; G.menu = 'join'; }],
     ['BACK', () => { G.menu = 'multi'; }, C.dim],
   ], by + 10, 30);
-  const y = by + 10 + 4 * 30 + 2;
+  const y = by + 10 + 5 * 30 + 2;
   if (!url) drawTextC(fb, W / 2, y, 'ONLINE PLAY IS UNAVAILABLE', C.red, 1, C.ink);
 }
 
@@ -1116,6 +1123,13 @@ function drawLobby() {
     }
   } else if (O.state === 'connecting') {
     drawTextC(fb, W / 2, y + 20, 'CONNECTING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.text);
+  } else if (O.intent.quick) {
+    drawTextC(fb, W / 2, y - 6, 'QUICK MATCH', C.gold, 2);
+    drawTextC(fb, W / 2, y + 20, 'FINDING A RIVAL' + '.'.repeat(Math.floor(G.time * 3) % 4), C.text);
+    const t = Math.floor(G.time - (O.since ?? G.time));
+    drawTextC(fb, W / 2, y + 36, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, C.dim);
+    drawTextC(fb, W / 2, y + 56, '8-BALL VS A PLAYER', C.dim);
+    drawTextC(fb, W / 2, y + 68, 'AT YOUR LEVEL', C.dim);
   } else if (O.intent.host) {
     drawTextC(fb, W / 2, y - 10, `HOSTING ${GAME_NAME[O.intent.host]}`, C.text);
     drawTextC(fb, W / 2, y + 4, 'GAME CODE', C.dim);

@@ -2,7 +2,15 @@
 // Saved in localStorage; everything still works (unsaved) without it.
 const KEY = 'pixelpool.save.v1';
 
+// Anonymous id for QUICK MATCH: the server keys a hidden skill rating to it.
+function newId() {
+  const b = new Uint8Array(16);
+  try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 16; i++) b[i] = Math.random() * 256; }
+  return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
 const fresh = () => ({
+  playerId: newId(),
   coins: 0,
   owned: { cue: ['classic'], cloth: ['green'], balls: ['classic'], chalk: ['blue'] },
   equip: { cue: 'classic', cloth: 'green', balls: 'classic', chalk: 'blue' },
@@ -18,6 +26,7 @@ function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && typeof raw === 'object') {
+      if (typeof raw.playerId === 'string' && /^[0-9a-f]{32}$/.test(raw.playerId)) s.playerId = raw.playerId;
       s.coins = Math.max(0, +raw.coins || 0);
       for (const k in s.owned) if (Array.isArray(raw.owned?.[k])) s.owned[k] = [...new Set([...s.owned[k], ...raw.owned[k]])];
       for (const k in s.equip) if (typeof raw.equip?.[k] === 'string') s.equip[k] = raw.equip[k];

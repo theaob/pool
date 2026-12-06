@@ -4,9 +4,12 @@ LABEL org.opencontainers.image.source="https://github.com/theaob/pool" \
       org.opencontainers.image.description="Pixel Pool online multiplayer server"
 WORKDIR /app
 COPY package.json ./
-COPY server/server.mjs ./server/
+COPY server/server.mjs server/ratings.mjs ./server/
 COPY icons/icon-512.png ./server/icon.png
-ENV PORT=8080
+RUN mkdir /data && chown node:node /data
+ENV PORT=8080 RATINGS_FILE=/data/ratings.json
+# hidden QUICK MATCH ratings live here; keep it on a volume
+VOLUME /data
 EXPOSE 8080
 USER node
 CMD ["node", "server/server.mjs"]
