@@ -62,7 +62,7 @@ You need a machine with a public address (a VPS, a home server with ports forwar
 - **Docker only:** `docker run -d --restart unless-stopped -p 8080:8080 -e ACCESS_KEY=... ghcr.io/theaob/pixel-pool:latest`, or build it yourself with `docker build -t pixel-pool .`. Put your own HTTPS proxy in front. The prebuilt image (amd64 and arm64, built by `.github/workflows/docker.yml` on every push) is **private**: on the server, first run `docker login ghcr.io -u <github-user>` with a GitHub token that has only the `read:packages` scope.
 - **Plain Node 18+:** copy the repo to `/opt/pixel-pool`, install `server/deploy/pixel-pool.service` as a systemd unit, and put `server/deploy/Caddyfile` (or nginx with WebSocket upgrade headers) in front of it.
 
-Check it with `curl https://pool.example.com/healthz` (prints `ok`). `/privacy` serves the privacy policy for the Play listing. Everything else except `/ws` answers 404.
+Check it with `curl https://pool.example.com/healthz` (prints `ok`). Everything else except `/ws` answers 404.
 
 #### Keeping the server private
 
@@ -134,7 +134,7 @@ npm run android:release  # android/app/build/outputs/apk/release/app-release.apk
 
 For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 
-**Google Play:** the store listing copy, icon, feature graphic, screenshots and the Play Console answers (Data safety, content rating) are in [`store/`](store/). The privacy policy is `server/privacy.html`, served by the online server at `/privacy`. `npm run store-art` redraws the feature graphic; `tools/store-screenshots.mjs` retakes the screenshots. CI sets `versionCode` to the workflow run number, so every CI build can be uploaded.
+**Google Play:** the store listing copy, icon, feature graphic, screenshots and the Play Console answers (Data safety, content rating) are in [`store/`](store/). The privacy policy is `docs/privacy.html`, published by GitHub Pages (from `main`, folder `/docs`) at https://theaob.github.io/pool/privacy.html. `npm run store-art` redraws the feature graphic; `tools/store-screenshots.mjs` retakes the screenshots. CI sets `versionCode` to the workflow run number, so every CI build can be uploaded.
 
 **CI:** `.github/workflows/android.yml` builds the APKs and the release App Bundle on every push and uploads them as the `pixel-pool-apk` and `pixel-pool-aab` artifacts. To have CI sign release builds (Google Play only accepts a signed `.aab`), add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
