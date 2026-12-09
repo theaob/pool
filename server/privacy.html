@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Pool privacy policy</title>
+<style>
+body{margin:0;background:#1f1730;color:#f4ecd8;font:16px/1.55 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:28px 20px 48px}
+h1{color:#ffd25a;font-size:26px;margin:0 0 4px}h2{color:#ffd25a;font-size:18px;margin:28px 0 6px}
+p,li{color:#e6dcc6}.d{color:#a99cc0;font-size:14px}a{color:#7fd0ff}code{color:#ffd25a}
+</style>
+</head>
+<body><main>
+<h1>Pixel Pool privacy policy</h1>
+<p class="d">The AoB's Pixel Pool (Android app <code>com.onurbaykal.pool</code>). Last updated 9 December 2026.</p>
+
+<p>Pixel Pool is a pool game. It has no accounts, no ads, no analytics or tracking, no in-app purchases and no third-party SDKs. It doesn't ask for your name, email, contacts, location, photos or any other personal information.</p>
+
+<h2>What stays on your phone</h2>
+<p>Your progress (coins, Locker items, trick shot stars, best times, win counts) and settings are saved only on your device. If you have turned on Android's backup to your Google account, Android may include this save in that backup; that is handled by Google, not by us.</p>
+<p>The app also makes a random player ID (32 random characters) the first time it runs. It isn't based on your phone, your Google account or anything else about you. It is only used for online QUICK MATCH, below.</p>
+
+<h2>Online play</h2>
+<p>Single-player modes, Pass &amp; Play and the Locker work fully offline. When you choose ONLINE, the app connects securely (encrypted WebSocket) to our game server at <code>pool.onurbaykal.com</code>.</p>
+<ul>
+<li><b>Games with a code or invite link:</b> the server passes the game's moves (aim, shots, ball positions, the cue you use) between the two players. Nothing about these games is saved.</li>
+<li><b>QUICK MATCH:</b> the app sends its random player ID and how many times you have beaten the medium and hard CPU, so the server can pair players of similar skill. The server keeps a hidden skill rating for each player. It stores only a one-way hash of the random ID (never the ID itself), the rating, the number of rated games and the time of the last one.</li>
+<li><b>Your rival</b> sees your moves and your cue, and the name <code>PLAYER</code>. There is no chat and no way to send text, pictures or voice.</li>
+<li><b>Your IP address</b> is used while you are connected, kept only in the server's memory, to limit how many connections and wrong game codes come from one address. It is not written to disk or logged. Our hosting and network providers (for example Cloudflare, which carries traffic to the server) process connection data such as IP addresses to deliver it, under their own privacy policies.</li>
+</ul>
+<p>We don't sell, share or use any of this for advertising.</p>
+
+<h2>Invite links</h2>
+<p>SHARE LINK opens Android's share menu with a link such as <code>https://pool.onurbaykal.com/join/1234</code>. It goes only where you choose to send it.</p>
+
+<h2>Permissions</h2>
+<p>Internet (online play) and vibration (a buzz when a ball is pocketed). Nothing else.</p>
+
+<h2>Children</h2>
+<p>Pixel Pool is not directed at children and doesn't knowingly collect personal information from anyone, including children under 13.</p>
+
+<h2>Deleting your data</h2>
+<p>To remove everything on your phone, uninstall the app or clear its data in Android settings. That also throws away your random player ID; the hashed rating left on the server can no longer be linked to you or your phone. Ratings are kept only to run QUICK MATCH.</p>
+
+<h2>Changes and contact</h2>
+<p>If this policy changes, the new version will be posted on this page with a new date. Questions: use the developer email on the app's Google Play page, or open an issue at <a href="https://github.com/theaob/pool/issues">github.com/theaob/pool</a>.</p>
+</main></body>
+</html>
