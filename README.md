@@ -134,7 +134,7 @@ npm run android:release  # android/app/build/outputs/apk/release/app-release.apk
 
 For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 
-**CI:** `.github/workflows/android.yml` builds the APKs on every push and uploads them as the `pixel-pool-apk` artifact. To have CI sign release builds, add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+**CI:** `.github/workflows/android.yml` builds the APKs and the release App Bundle on every push and uploads them as the `pixel-pool-apk` and `pixel-pool-aab` artifacts. To have CI sign release builds (Google Play only accepts a signed `.aab`), add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ## How the look is made
 
