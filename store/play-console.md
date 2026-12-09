@@ -20,7 +20,7 @@ Answers for Play Console > Policy and programs > App content, based on what the 
 | Does your app collect or share any of the required user data types? | **Yes** |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** (wss://) |
 | Which of the following methods of account creation does your app support? | **My app does not allow users to create an account** |
-| Data deletion URL | Not required without accounts; leave blank or give `https://pool.onurbaykal.com/privacy` |
+| Data deletion URL | Not required without accounts; leave blank or give `https://theaob.github.io/pool/privacy.html` |
 
 Data types to tick, each **Collected: yes, Shared: no, Processed ephemerally: no, Required or optional: Optional (users can choose, it only happens if they use QUICK MATCH)**, **Purpose: App functionality**:
 
@@ -45,7 +45,7 @@ Expected result: PEGI 3, ESRB Everyone, USK 0, IARC 3+.
 
 | Section | Answer |
 |---|---|
-| Privacy policy | `https://pool.onurbaykal.com/privacy` |
+| Privacy policy | `https://theaob.github.io/pool/privacy.html` |
 | Ads | **No, my app does not contain ads** |
 | App access | **All functionality is available without any special access** |
 | Target audience and content | Ages **13-15, 16-17, 18+** (recommended). Ticking any under-13 group pulls the app into the Families policy, with extra rules and review. "Could your store listing unintentionally appeal to children?": No |
@@ -61,7 +61,7 @@ Expected result: PEGI 3, ESRB Everyone, USK 0, IARC 3+.
 1. **Developer account.** Create a Play Console account (one-time US$25 fee, ID verification) at https://play.google.com/console/signup. A *personal* account created after 13 November 2023 must run a **closed test with at least 12 testers opted in for 14 days in a row** before it can apply for production access; an *organization* account (needs a D-U-N-S number) skips this.
 2. **Create the app**: name "The AoB's Pixel Pool", default language English (US), Game, Free. Free can't later be changed to paid.
 3. **Play App Signing**: on first upload, keep "Use Google-generated key" and the CI keystore becomes the *upload key*. Save the keystore and passwords somewhere safe outside GitHub too.
-4. **Redeploy the game server** so `https://pool.onurbaykal.com/privacy` is live (prebuilt image: `docker compose pull && docker compose up -d`). Check it in a browser before entering it in Play Console.
+4. **Turn on GitHub Pages**: repo Settings > Pages > Build and deployment > Source "Deploy from a branch", branch `main`, folder `/docs`, Save. After a minute `https://theaob.github.io/pool/privacy.html` is live; check it in a browser before entering it in Play Console.
 5. **App Links**: after the first upload, copy the SHA-256 from Play Console > Test and release > App integrity > App signing, set it as `ANDROID_CERT_SHA256` on the server (comma-separate it with your upload key's fingerprint if you also sideload), and redeploy. Invite links then open the app directly.
 6. **Fill App content** with the answers above, and the **Main store listing** from `store/listing.md` and the images in `store/`.
 7. **Upload the AAB**: download the `pixel-pool-aab` artifact from the latest green "Android APK" run on `main`, then Test and release > Testing > Closed testing > Create track/release, upload, add testers (an email list or Google Group), roll out. Every CI run has a new versionCode, so any later build can be uploaded.

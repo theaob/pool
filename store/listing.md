@@ -54,7 +54,7 @@ Controls: drag on the table to aim, use the FINE wheel for small adjustments, pu
 | Tags (up to 5) | Billiards, Pool, Pixel art, Sports, Multiplayer (pick from Play's list; names vary) |
 | Email | Required, shown publicly: Onur picks one |
 | Website | Optional, e.g. `https://pool.onurbaykal.com` once it has a page, or `https://github.com/theaob/pool` |
-| Privacy policy | `https://pool.onurbaykal.com/privacy` (served by the game server once redeployed; source `server/privacy.html`) |
+| Privacy policy | `https://theaob.github.io/pool/privacy.html` (GitHub Pages; source `docs/privacy.html`) |
 
 ## Graphics
 

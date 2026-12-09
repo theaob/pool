@@ -54,8 +54,6 @@ const CERTS = (ENV.ANDROID_CERT_SHA256 || '').split(',').map(s => s.trim().toUpp
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ICON = [path.join(HERE, 'icon.png'), path.join(HERE, '../icons/icon-512.png')].find(f => fs.existsSync(f));
 const ICON_DATA = ICON ? fs.readFileSync(ICON) : null;
-// Privacy policy for the Google Play listing, served at /privacy
-const PRIVACY = fs.existsSync(path.join(HERE, 'privacy.html')) ? fs.readFileSync(path.join(HERE, 'privacy.html'), 'utf8') : null;
 const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store',
@@ -275,10 +273,6 @@ export function startServer(port = 8080, opts = {}) {
         const host = /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? req.headers.host : '';
         const base = host && (/^(localhost|127\.)/.test(host) ? 'http://' : 'https://') + host;
         res.writeHead(200, PAGE_HEADERS).end(req.method === 'HEAD' ? '' : invitePage(join[1], base));
-        return;
-      }
-      if (/^\/privacy(\.html)?\/?$/.test(req.url) && PRIVACY) {
-        res.writeHead(200, PAGE_HEADERS).end(req.method === 'HEAD' ? '' : PRIVACY);
         return;
       }
       if (req.url === '/icon.png' && ICON_DATA) {
