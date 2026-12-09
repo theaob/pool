@@ -38,14 +38,23 @@ jobs:
 
       # Optional: repository secret PIXELPOOL_ACCESS_KEY is built into the app.
       # In a public repository, anyone signed in to GitHub can download the
-      # APK artifacts below, and with them the key.
-      - name: Build APKs
+      # APK and AAB artifacts below, and with them the key.
+      # The release AAB (for Google Play) is signed with the same release key
+      # when the signing secrets above are set; otherwise it is unsigned and
+      # Play Console will not accept it.
+      - name: Build APKs and AAB
         working-directory: android
         env:
           PIXELPOOL_ACCESS_KEY: ${{ secrets.PIXELPOOL_ACCESS_KEY }}
-        run: ./gradlew assembleDebug assembleRelease --no-daemon
+        run: ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: pixel-pool-apk
           path: android/app/build/outputs/apk/**/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixel-pool-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
