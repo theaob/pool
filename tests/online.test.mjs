@@ -52,6 +52,10 @@ test('server: rooms, relay, leave, origins and no static files', async () => {
     assert.match(invite, /intent:\/\/join\/4321#Intent;scheme=pixelpool;package=com\.onurbaykal\.pool;/);
     assert.equal((await fetch(`http://localhost:${port}/join/43210`)).status, 404);
     assert.equal((await fetch(`http://localhost:${port}/join/<b>`)).status, 404);
+    // the Google Play privacy policy
+    const privacy = await fetch(`http://localhost:${port}/privacy`);
+    assert.equal(privacy.status, 200);
+    assert.match(await privacy.text(), /Pixel Pool privacy policy/);
     assert.equal(await refusal(port, 'https://appassets.pixelpool.local'), null);
     assert.equal(await refusal(port, 'https://evil.example'), 'APP NOT ALLOWED');
   } finally { server.close(); }

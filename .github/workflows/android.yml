@@ -48,6 +48,11 @@ jobs:
           PIXELPOOL_ACCESS_KEY: ${{ secrets.PIXELPOOL_ACCESS_KEY }}
         run: ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
 
+      # versionCode is the run number (see android/app/build.gradle), so every
+      # build can be uploaded to Google Play.
+      - name: Show version
+        run: echo "Built versionCode ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: pixel-pool-apk

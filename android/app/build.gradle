@@ -30,6 +30,11 @@ def syncWeb = tasks.register('syncWebAssets', Sync) {
     into webAssets.map { it.dir('www') }
 }
 
+// Google Play needs a higher versionCode for every upload. CI uses the
+// workflow run number; set VERSION_CODE to override (local builds get 1).
+def versionCodeEnv = (System.getenv('VERSION_CODE') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1').trim()
+if (!(versionCodeEnv ==~ /[1-9][0-9]{0,8}/)) throw new GradleException('VERSION_CODE must be a whole number from 1 to 999999999')
+
 // Release signing is read from android/keystore.properties (not committed).
 def ksFile = rootProject.file('keystore.properties')
 def ks = new Properties()
@@ -37,14 +42,14 @@ if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
 
 android {
     namespace 'com.onurbaykal.pool'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.onurbaykal.pool'
         minSdk 24
         manifestPlaceholders = [onlineHost: onlineHost]
-        targetSdk 35
-        versionCode 1
+        targetSdk 36
+        versionCode versionCodeEnv.toInteger()
         versionName '0.1.0'
     }
 
