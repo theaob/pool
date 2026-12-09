@@ -1,4 +1,4 @@
-import { FB, drawText, drawTextC, textWidth, setFont, fontHeight } from './render.js';
+import { FB, rgb, drawText, drawTextC, textWidth, setFont, fontHeight } from './render.js';
 import { C, BALL_TONES } from './palette.js';
 import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table.js';
 import { Sim, STEP, rackBalls, rackNine, setLayout, snapshot, applySnapshot } from './physics.js';
@@ -967,6 +967,41 @@ function goldTitle(text, cy, s) { // chunky logo lettering: always the 3x5 font
   setFont(prev);
 }
 
+// "The AoB's" ribbon, the same banner as Pixel Tennis and Okey: a tilted orange
+// pixel ribbon with notched ends, ink outline, light top band and darker bottom band,
+// laid over the top of the big title. (cx, cy) is its centre, s the text scale.
+const RIBBON = { light: rgb('#ffb27a'), face: rgb('#ff8a3d'), dark: rgb('#c75a1c') };
+function aobRibbon(cx, cy, s) {
+  const prev = setFont('small');
+  const text = "THE AOB'S", tw = textWidth(text, s), th = fontHeight() * s;
+  const notch = 2 + 2 * s, padX = notch + 3 * s, padY = 1 + s;
+  const w = tw + 2 * padX, h = th + 2 * padY;
+  // face on a flat ribbon first, then shear it column by column (a pixel-art -4deg tilt)
+  const flat = new FB(w, h);
+  for (let y = 0; y < h; y++) {
+    const d = Math.round(notch * (1 - Math.abs((2 * y) / (h - 1) - 1)));
+    const col = y < s ? RIBBON.light : y >= h - 2 * s ? RIBBON.dark : RIBBON.face;
+    for (let x = d; x < w - d; x++) flat.u32[y * w + x] = col;
+  }
+  drawText(flat, padX + 1, padY + s, text, RIBBON.dark, s); // pixel drop shadow on the text
+  drawText(flat, padX, padY, text, C.white, s);
+  setFont(prev);
+  const tilt = Math.tan((4 * Math.PI) / 180), x0 = Math.round(cx - w / 2), y0 = Math.round(cy - h / 2);
+  const lift = x => Math.round((x - w / 2) * tilt);
+  const at = (x, y) => (x >= 0 && x < w && y >= 0 && y < h ? flat.u32[y * w + x] : 0);
+  const src = (gx, gy) => at(gx - x0, gy - y0 + lift(gx - x0)); // screen pixel -> flat pixel
+  const pad = notch + 4;
+  for (const pass of [0, 1, 2]) // 0: drop shadow, 1: outline, 2: face
+    for (let gy = y0 - pad; gy < y0 + h + pad; gy++) for (let gx = x0 - 2; gx < x0 + w + 2; gx++) {
+      if (gx < 0 || gx >= W || gy < 0 || gy >= H) continue;
+      if (pass === 2) { const c = src(gx, gy); if (c) fb.u32[gy * W + gx] = c; continue; }
+      const ox = pass === 0 ? 1 : 0, oy = pass === 0 ? 2 : 0;
+      let hit = false;
+      for (let j = -1; j <= 1 && !hit; j++) for (let i = -1; i <= 1; i++) if (src(gx - ox + i, gy - oy + j)) { hit = true; break; }
+      if (hit) fb.u32[gy * W + gx] = C.ink;
+    }
+}
+
 // ------------------------------------------------------------------ menus
 let BX = BASE_W / 2 - 55;
 function menuButtons(list, y0, gap = 28) {
@@ -979,10 +1014,13 @@ function drawTitle() {
   const big = ['main', 'play', 'multi', 'pass', 'cpu', 'online', 'options'].includes(G.menu);
   if (big) {
     const cy = Math.round(H * 0.13);
-    drawTextC(fb, W / 2, cy - 21, "THE AOB'S", C.white, 2, C.ink);
     goldTitle('PIXEL', cy, 6);
     goldTitle('POOL', cy + 38, 6);
-  } else goldTitle("THE AOB'S PIXEL POOL", 22, 2);
+    aobRibbon(W / 2, cy - 8, 2);
+  } else {
+    goldTitle('PIXEL POOL', 25, 2);
+    aobRibbon(W / 2, 17, 1);
+  }
   coinsLabel(W - 6, 6);
   const by = Math.round(H * 0.13) + 100;
   const M = {
