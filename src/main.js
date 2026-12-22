@@ -4,12 +4,13 @@ import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table
 import { Sim, STEP, rackBalls, rackNine, setLayout, snapshot, applySnapshot } from './physics.js';
 import { evaluate, targetsFor, groupIds, other, lowestBall } from './rules.js';
 import { planShot, planPlacement, DIFFICULTY } from './ai.js';
-import { drawBall, ICON, drawShadow, drawCue, drawChalk, tipColor, chalkDust, setChalkTones } from './draw.js';
+import { drawBall, drawShadow, drawCue, drawChalk, tipColor, chalkDust, setChalkTones } from './draw.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
 import { Net, serverUrl, inviteLink } from './net.js';
+import { ICON } from './draw.js';
 
 const BASE_W = 216, MIN_H = 444, MAX_H = 640, HUD_T = 26, HUD_B = 62;
 let W = BASE_W;
