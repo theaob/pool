@@ -134,7 +134,7 @@ test('CPU difficulty levels are ordered: easy < medium < hard', () => {
 });
 
 import { CHALLENGES, checkGoal } from '../src/challenges.js';
-import { setLayout, rackNine } from '../src/physics.js';
+import { setLayout, rackNine, snapshot, applySnapshot } from '../src/physics.js';
 import { evaluate9, evaluateFree, targetsFor } from '../src/rules.js';
 
 test('every trick shot is solvable, with a fair window around the solution', () => {
@@ -185,4 +185,17 @@ test('AI plays 9-ball legally (hits the lowest ball)', () => {
     if (s.shot.firstHit === 3) legal++;
   }
   assert.ok(legal >= 7, `legal first hits ${legal}/8`);
+});
+
+test('online: both phones simulate the same break from the racker\'s snapshot', () => {
+  const host = new Sim(), guest = new Sim();
+  rackBalls(host); rackBalls(guest); // each phone racks its own random order first
+  const snap = snapshot(host);
+  applySnapshot(host, snap); applySnapshot(guest, snap);
+  for (const s of [host, guest]) {
+    s.resetShot(); s.shoot(-Math.PI / 2 + 0.01, 1);
+    for (let i = 0; i < 4000 && s.moving(); i++) s.step(STEP);
+  }
+  assert.equal(guest.cue.id, 0);
+  assert.deepEqual(snapshot(guest), snapshot(host));
 });

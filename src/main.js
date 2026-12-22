@@ -185,6 +185,8 @@ function endTrick() {
 
 // ----------------------------------------------------------- turn flow
 function startTurn() {
+  if (online() && G.online.rivalLeft && !G.online.shots.length) { ONLINE.gone('RIVAL LEFT'); return; }
+  dropPointers();
   G.power = 0; G.spinX = 0; G.spinY = 0;
   const p = G.players[G.current];
   const cue = sim.cue;
@@ -198,8 +200,8 @@ function startTurn() {
   if (p.cpu) { G.phase = 'cpu'; G.cpu = { stage: 'think', t: 0 }; }
   else if (p.remote) {
     G.phase = 'remote';
-    const q = G.online?.queued;
-    if (q) { G.online.queued = null; ONLINE.onMsg(q); }
+    const q = G.online?.shots.shift();
+    if (q) ONLINE.onMsg(q);
   }
   else G.phase = 'aim';
 }
@@ -214,6 +216,7 @@ function miscueRisk(chalk, spinX, spinY) {
 
 function startChalk() {
   if (online() && localTurn()) ONLINE.send({ t: 'chalk' });
+  dropPointers();
   G.chalkReturn = G.phase; G.phase = 'chalk'; G.chalkT = 0;
   sfx.chalk();
 }
@@ -284,14 +287,17 @@ function shotDone() {
       ONLINE.send({ t: 'result', snap, shot: sim.shot });
     } else {
       // the shooter's result is authoritative (guards against float drift)
-      if (!O.result) { G.phase = 'waitsync'; return; }
+      if (!O.results.length) {
+        if (O.rivalLeft) ONLINE.gone('RIVAL LEFT'); else G.phase = 'waitsync';
+        return;
+      }
       applyResult();
     }
   }
   endShot();
 }
 function applyResult() {
-  const r = G.online.result; G.online.result = null;
+  const r = G.online.results.shift();
   applySnapshot(sim, r.snap);
   sim.shot = r.shot;
 }
@@ -345,6 +351,7 @@ function finish(winner, reward = null, reason = '') {
     if (!lost) { save.stats.onlineWins++; rw.coins = 60; } else rw.coins = 10;
     G.online.lastWinner = winner;
     if (G.online.intent.quick) ONLINE.send({ t: 'over', winner }); // feeds the hidden rating
+    if (G.online.rivalLeft) G.online.state = 'left'; // nobody there for a rematch
   }
   addCoins(rw.coins);
   for (const name of checkUnlocks()) toast('UNLOCKED: ' + name, C.gold, 3);
@@ -362,7 +369,7 @@ const ONLINE = {
   send(m) { this.net?.send(m); },
   start(intent) { // intent: { host: game }, { join: code } or { quick: game }
     this.stop();
-    G.online = { state: 'connecting', intent, code: intent.join || '', seat: 0, error: '', result: null, mine: false, theirs: false, sentAim: 0 };
+    G.online = { state: 'connecting', intent, code: intent.join || '', seat: 0, error: '', shots: [], results: [], rivalLeft: false, mine: false, theirs: false, sentAim: 0 };
     G.menu = 'lobby';
     this.net = new Net(m => this.onMsg(m), s => this.onState(s));
     if (!this.net.connect()) return;
@@ -404,7 +411,11 @@ const ONLINE = {
       this.send({ t: 'hello', cue: save.equip.cue });
       if (O.intent.quick) toast('RIVAL FOUND!', C.gold);
       this.newRack(0);
-    } else if (m.t === 'left') this.gone('RIVAL LEFT');
+    } else if (m.t === 'left') {
+      // finish replaying what they already played first: it may have ended the game
+      if (G.scene === 'game' && online() && G.phase !== 'over' && (O.results.length || O.shots.length)) O.rivalLeft = true;
+      else this.gone('RIVAL LEFT');
+    }
     else if (G.scene !== 'game' || !online()) return;
     else if (m.t === 'hello') { const r = G.players.find(p => p.remote); if (r && ITEMS.cue.some(i => i.id === m.cue)) r.cue = m.cue; }
     else if (m.t === 'rack') this.applyRack(m);
@@ -415,22 +426,23 @@ const ONLINE = {
     } else if (m.t === 'chalk') { if (G.phase === 'remote') startChalk(); }
     else if (m.t === 'shot') {
       if (!Array.isArray(m.snap)) return;
-      // still replaying their previous shot: play this one when it's done
-      if (G.phase !== 'remote' && G.phase !== 'chalk') { O.queued = m; return; }
+      // still replaying an earlier shot: play this one when it's done (several
+      // can pile up while the app is in the background)
+      if (G.phase !== 'remote' && G.phase !== 'chalk') { O.shots.push(m); return; }
       G.remoteShot = m;
       G.aim = +m.a; G.power = +m.p;
       if (G.phase === 'chalk') G.players[G.current].chalk = 1;
       G.phase = 'strike'; G.strikeT = 0;
     } else if (m.t === 'result') {
       if (!Array.isArray(m.snap) || !m.shot) return;
-      O.result = { snap: m.snap, shot: m.shot };
+      O.results.push({ snap: m.snap, shot: m.shot });
       if (G.phase === 'waitsync') { applyResult(); endShot(); }
     } else if (m.t === 'rematch') { O.theirs = true; this.tryRematch(); }
   },
   // host: rack and tell the guest; the loser of the last game breaks
   newRack(first) {
     const O = G.online;
-    O.mine = O.theirs = false; O.result = null; O.queued = null; G.remoteShot = null;
+    O.mine = O.theirs = false; O.results = []; O.shots = []; G.remoteShot = null;
     for (const p of G.players) p.group = null;
     rack(G.game);
     resetCommon();
@@ -489,7 +501,7 @@ function stepSim(dt) {
   }
 }
 
-const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * t; };
+const lerpAngle = (a, b, t) => { const d = b - a, turn = Math.PI * 2; return a + (d - turn * Math.round(d / turn)) * t; };
 const ease = t => (t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 const vibrate = ms => (window.PixelPoolNative ? window.PixelPoolNative.vibrate(ms) : navigator.vibrate?.(ms));
@@ -570,6 +582,13 @@ function updateDemo(dt) {
 
 // ---------------------------------------------------------------- input
 const pointers = new Map();
+// Forget every finger on the screen (pausing, chalking, a new turn), so a drag
+// that began before can't shoot or turn the cue afterwards.
+function dropPointers() {
+  for (const role of pointers.values()) if (role.k === 'power') G.power = 0;
+  pointers.clear();
+}
+function pause() { dropPointers(); G.paused = true; }
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) * CW / r.width - OX, y: (e.clientY - r.top) * CH / r.height - OY };
@@ -610,7 +629,7 @@ canvas.addEventListener('pointerdown', e => {
   if (G.scene !== 'game' || G.paused) return;
   if (G.handoff) return;
   if (G.phase === 'over') return;
-  if (inRect(p, UI.menu)) { sfx.ui(); G.paused = true; return; }
+  if (inRect(p, UI.menu)) { sfx.ui(); pause(); return; }
   if (G.phase !== 'aim') return;
   canvas.setPointerCapture(e.pointerId);
   let role;
@@ -928,7 +947,7 @@ function drawBottomHud() {
     fb.rect(w.x + i, w.y + 1, 1, w.h - 2, band);
   }
   for (let k = 0; k < 12; k++) {
-    const ang = ((k / 12) * Math.PI * 2 + G.wheel * 0.08) % (Math.PI * 2);
+    const turn = k / 12 + G.wheel * 0.08 / (Math.PI * 2), ang = (turn - Math.floor(turn)) * Math.PI * 2;
     if (ang > Math.PI) continue;
     const xx = w.x + w.w / 2 - Math.cos(ang) * (w.w / 2 - 2);
     fb.rect(xx, w.y + 3, 1, w.h - 6, C.ink);
@@ -1150,15 +1169,33 @@ function drawLobby() {
   panel(18, y - 20, W - 36, 150);
   if (!O) { G.menu = 'online'; return; }
   if (O.state === 'error' || O.state === 'left') {
-    drawTextC(fb, W / 2, y, 'OFFLINE', C.red, 2);
+    const badCode = O.error === 'NO SUCH GAME', tooMany = O.error === 'TOO MANY TRIES';
+    const refused = ['ACCESS KEY NEEDED', 'WRONG ACCESS KEY', 'APP NOT ALLOWED', 'PLEASE UPDATE THE APP'].includes(O.error);
+    const offline = ["CAN'T REACH SERVER", 'CONNECTION LOST', 'ONLINE UNAVAILABLE'].includes(O.error);
+    drawTextC(fb, W / 2, y, badCode || tooMany ? "CAN'T JOIN" : offline ? 'OFFLINE' : "CAN'T CONNECT", C.red, 2);
     drawTextC(fb, W / 2, y + 24, O.error, C.text);
-    if (O.error === 'ACCESS KEY NEEDED' || O.error === 'WRONG ACCESS KEY' || O.error === 'APP NOT ALLOWED') {
+    if (badCode) {
+      drawTextC(fb, W / 2, y + 38, 'CHECK THE CODE WITH', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'YOUR FRIEND', C.dim);
+    } else if (tooMany) {
+      drawTextC(fb, W / 2, y + 38, 'WAIT A MINUTE, THEN', C.dim);
+      drawTextC(fb, W / 2, y + 50, 'TRY AGAIN', C.dim);
+    } else if (refused && O.error !== 'PLEASE UPDATE THE APP') {
       drawTextC(fb, W / 2, y + 38, 'PLEASE UPDATE', C.dim);
       drawTextC(fb, W / 2, y + 50, 'THE APP', C.dim);
     } else if (O.error === "CAN'T REACH SERVER") {
       drawTextC(fb, W / 2, y + 38, 'CHECK YOUR INTERNET', C.dim);
       drawTextC(fb, W / 2, y + 50, 'OR TRY AGAIN LATER', C.dim);
     }
+    const back = () => { ONLINE.stop(); G.online = null; G.menu = 'online'; };
+    if (refused) button(BX + 20, y + 100, 70, 20, 'BACK', back, C.dim);
+    else {
+      button(W / 2 - 74, y + 100, 70, 20, 'BACK', back, C.dim);
+      button(W / 2 + 4, y + 100, 70, 20, 'RETRY', () => {
+        if (O.intent.join) { back(); G.keypad = ''; G.menu = 'join'; } else ONLINE.start(O.intent);
+      }, C.green);
+    }
+    return;
   } else if (O.state === 'connecting') {
     drawTextC(fb, W / 2, y + 20, 'CONNECTING' + '.'.repeat(Math.floor(G.time * 3) % 4), C.text);
   } else if (O.intent.quick) {
@@ -1416,9 +1453,9 @@ window.__onBack = () => {
   if (G.scene === 'locker') { G.scene = 'title'; return true; }
   if (G.scene === 'title' && G.menu === 'lobby') { ONLINE.stop(); G.online = null; G.menu = 'online'; return true; }
   if (G.scene === 'title' && PARENT[G.menu]) { G.menu = PARENT[G.menu]; return true; }
-  if (canPause()) { G.paused = true; return true; }
+  if (canPause()) { pause(); return true; }
   if (G.scene === 'game' && G.phase === 'over') { toMenu(); return true; }
   return false;
 };
-window.__onAppPause = () => { if (canPause() && !online()) G.paused = true; };
+window.__onAppPause = () => { if (canPause() && !online()) pause(); };
 
