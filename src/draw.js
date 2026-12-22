@@ -7,6 +7,8 @@ import { rgb } from './render.js';
 // light direction (towards the light): from top-left, above the table
 const L = (() => { const v = [-0.45, -0.55, 0.7], l = Math.hypot(...v); return v.map(x => x / l); })();
 const IDENT = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+// Turned so the stripe runs across the middle: small icons read as solid or striped.
+export const ICON = new Float64Array([1, 0, 0, 0, 0, 1, 0, 1, 0]);
 const RED = [rgb('#8f1f2a'), rgb('#d83a3a'), rgb('#ff6a5a')];
 // read the palette at draw time: cloth items change the felt shadow colours
 const SHADOW_OF = {
@@ -50,8 +52,8 @@ export function drawBall(fb, id, x, y, r, m = IDENT, dark = 0, noInk = false) {
       else if (id === 0) {
         pal = (Math.abs(lx) > 0.94 || Math.abs(ly) > 0.94 || Math.abs(lz) > 0.94) ? RED : white;
       } else if (id > 8) {
-        pal = Math.abs(lz) < 0.52 ? tones : white;
-        if (Math.abs(lx) > 0.9) pal = white; // number disc on the band
+        pal = Math.abs(lz) < 0.56 ? tones : white;
+        if (Math.abs(lx) > 0.93) pal = white; // number disc on the band
       } else {
         pal = Math.abs(lz) > 0.85 ? white : tones;
       }

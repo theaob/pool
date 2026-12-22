@@ -10,11 +10,14 @@ export const C = {
   spec: rgb('#ffffff'),
   text: rgb('#f4ecd8'),
   dim: rgb('#8a7fa0'),
+  soft: rgb('#c3b8d8'), // secondary text on dimmed backgrounds
   gold: rgb('#ffd25a'),
   red: rgb('#ff5a5a'),
+  blue: rgb('#5b8cf0'),
   green: rgb('#5fe08a'),
   hud: rgb('#1f1730'),
   hud2: rgb('#2c2242'),
+  hud3: rgb('#4a3b6b'), // lit edges of panels and wells
 
   felt: [rgb('#1f6b52'), rgb('#2a8766'), rgb('#36a27b')],
   feltShadow: rgb('#174f3e'),
@@ -24,6 +27,7 @@ export const C = {
   wood: [rgb('#5a2c1a'), rgb('#8a4a2a'), rgb('#b8703e')],
   woodGrain: rgb('#723a20'),
   woodShadow: rgb('#43200f'),
+  brass: [rgb('#7a5420'), rgb('#c08a34'), rgb('#f0cc74')],
   pearl: rgb('#f2e6c4'),
   pocket: rgb('#0b0810'),
   pocketRim: rgb('#2d2238'),

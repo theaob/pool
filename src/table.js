@@ -96,17 +96,27 @@ export function renderTable(fb, ox, oy, mat) {
       } else if (m === M.FELT) {
         // quantised spotlight with Bayer-dithered band edges
         const e = ((u - TW / 2) / (TW * 0.72)) ** 2 + ((v - TL / 2) / (TL * 0.6)) ** 2 + (bayer(x, y) - 0.5) * 0.14;
-        c = e < 0.38 ? C.felt[2] : e < 0.9 ? C.felt[1] : C.felt[0];
-        if (Math.abs(v - HEAD_Y) < 0.5 && Math.floor(u) % 3 === 0) c = C.feltMark;
+        // the top and left cushions stand between the light and the cloth
+        const cast = (v < 2.5 && u > CM && u < TW - CM + 2) || (u < 2 && Math.abs(v - TL / 2) > SM && v > CM && v < TL - CM);
+        c = cast ? C.feltShadow : e < 0.38 ? C.felt[2] : e < 0.9 ? C.felt[1] : C.felt[0];
+        if (Math.floor(v) === HEAD_Y && u > 2 && Math.floor(u) % 3 === 0) c = C.feltMark;
         const spot = (u - TW / 2) ** 2;
         if (spot < 1 && (Math.abs(v - FOOT_Y) < 1 || Math.abs(v - HEAD_Y) < 1)) c = C.feltMark;
       } else if (m === M.RUBBER) {
-        c = o < 2 ? C.rubber[2] : C.rubber[1];
+        // lit from the top left: the bottom and right cushions catch the light
+        const facing = v > TL || u > TW;
+        c = o < (facing ? 2 : 1) ? C.rubber[2] : o > 3 ? C.rubber[0] : C.rubber[1];
       } else if (m === M.WOOD) {
         const t = o - RUB;
         const along = Math.abs(u < 0 || u > TW ? v : u) + (o > 0 ? 0 : 0);
-        if (t < 1.5) c = C.wood[0];
-        else if (t > WOOD - 2.5) c = C.wood[2];
+        // bevels: light on the edges that face the top left, shadow on the others
+        const l = Math.max(-u, -v), lit = l > Math.max(u - TW, v - TL); // top or left rail
+        const near = Math.min(...pockets.map(p => Math.hypot(u - p.x, v - p.y) - p.r));
+        const inner = t < 1.5, outer = t > WOOD - 2.5;
+        if (near < 4.5) c = C.brass[(outer && lit) || (inner && !lit) || near < 1.6 ? 2 : outer || inner ? 0 : 1]; // pocket fittings
+        else if (near < 5.5) c = C.ink;
+        else if (inner) c = lit ? C.wood[0] : C.wood[2];
+        else if (outer) c = lit ? C.wood[2] : C.wood[0];
         else {
           const g = Math.sin(along * 0.11 + t * 1.9 + Math.sin(along * 0.037 + t) * 3);
           c = g > 0.9 ? C.woodGrain : C.wood[1];
@@ -125,6 +135,7 @@ export function renderTable(fb, ox, oy, mat) {
   // sights (diamonds) on the rails
   const sight = (u, v) => {
     const x = Math.floor(u + ox), y = Math.floor(v + oy);
+    for (const [dx, dy] of [[1, 1], [0, 2], [2, 0]]) fb.px(x + dx, y + dy, C.woodShadow);
     for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) fb.px(x + dx, y + dy, C.pearl);
   };
   const mid = -(RUB + WOOD / 2);
