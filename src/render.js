@@ -7,6 +7,12 @@ export function rgb(hex) {
   return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
 }
 
+// Blend two packed colours: k = 0 gives a, 1 gives b.
+export function blend(a, b, k) {
+  const f = s => { const x = (a >>> s) & 255; return Math.round(x + (((b >>> s) & 255) - x) * k); };
+  return (0xff000000 | (f(16) << 16) | (f(8) << 8) | f(0)) >>> 0;
+}
+
 export class FB {
   constructor(w, h) {
     this.w = w;
@@ -25,6 +31,19 @@ export class FB {
     const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
     const x1 = Math.min(this.w, Math.floor(x + w)), y1 = Math.min(this.h, Math.floor(y + h));
     for (let j = y0; j < y1; j++) this.u32.fill(c, j * this.w + x0, j * this.w + x1);
+  }
+  // Rectangle with its corner pixels cut off (soft pixel-art corners).
+  chip(x, y, w, h, c) {
+    this.rect(x + 1, y, w - 2, h, c); this.rect(x, y + 1, w, h - 2, c);
+  }
+  // Fade the whole picture towards a colour (k: 0..1), used behind menus.
+  fade(c, k) {
+    const a = Math.round((1 - k) * 256), b = 256 - a, px = this.u32;
+    const rb = (c & 0xff00ff) * b, g = (c & 0x00ff00) * b;
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i];
+      px[i] = (0xff000000 | ((((p & 0xff00ff) * a + rb) / 256) & 0xff00ff) | ((((p & 0x00ff00) * a + g) / 256) & 0x00ff00)) >>> 0;
+    }
   }
   // Rectangle outline.
   box(x, y, w, h, c) {

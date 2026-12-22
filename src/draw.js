@@ -50,8 +50,8 @@ export function drawBall(fb, id, x, y, r, m = IDENT, dark = 0, noInk = false) {
       else if (id === 0) {
         pal = (Math.abs(lx) > 0.94 || Math.abs(ly) > 0.94 || Math.abs(lz) > 0.94) ? RED : white;
       } else if (id > 8) {
-        pal = Math.abs(lz) < 0.52 ? tones : white;
-        if (Math.abs(lx) > 0.9) pal = white; // number disc on the band
+        pal = Math.abs(lz) < 0.56 ? tones : white;
+        if (Math.abs(lx) > 0.93) pal = white; // number disc on the band
       } else {
         pal = Math.abs(lz) > 0.85 ? white : tones;
       }
@@ -67,6 +67,12 @@ export function drawBall(fb, id, x, y, r, m = IDENT, dark = 0, noInk = false) {
     }
   }
 }
+
+// Small ball icon (HUD, buttons, locker): solids are one plain colour and stripes
+// show a band across the middle, so the two are easy to tell apart.
+const ICON_SOLID = new Float64Array(9); // all zeros: never turns to a white pole
+const ICON_STRIPE = new Float64Array([1, 0, 0, 0, 0, 1.4, 0, 1, 0]);
+export const drawBallIcon = (fb, id, x, y, r) => drawBall(fb, id, x, y, r, id > 8 ? ICON_STRIPE : ICON_SOLID);
 
 // Cue stick: tip at (tx,ty), pointing along (dx,dy). Styles come from items.js.
 export const CUE = {
