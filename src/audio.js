@@ -1,5 +1,6 @@
 // Synthesised retro sound effects (WebAudio, no assets).
-let ctx = null, master = null, noiseBuf = null, muted = false;
+let ctx = null, master = null, noiseBuf = null, muted = loadMuted();
+function loadMuted() { try { return localStorage.getItem('pixelpool.sound') === 'off'; } catch (e) { return false; } }
 let lastBall = 0, lastRail = 0;
 
 export function initAudio() {
@@ -7,12 +8,16 @@ export function initAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
-export const setMuted = m => { muted = m; if (master) master.gain.value = m ? 0 : 0.5; };
+export const setMuted = m => {
+  muted = m;
+  if (master) master.gain.value = m ? 0 : 0.5;
+  try { localStorage.setItem('pixelpool.sound', m ? 'off' : 'on'); } catch (e) { /* no storage */ }
+};
 export const isMuted = () => muted;
 
 function tone(type, f0, f1, dur, vol, delay = 0) {

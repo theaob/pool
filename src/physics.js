@@ -262,6 +262,10 @@ export function snapshot(sim) {
   return sim.balls.map(b => [b.id, +b.x.toFixed(3), +b.y.toFixed(3), b.state === 'table' ? 1 : 0]);
 }
 export function applySnapshot(sim, snap) {
+  // Same ball order as the sender: collisions resolve in array order, so with
+  // another order a break plays out differently on the two phones.
+  const order = new Map(snap.map(([id], i) => [id, i]));
+  sim.balls.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
   for (const [id, x, y, on] of snap) {
     const b = sim.ball(id);
     if (!b) continue;
