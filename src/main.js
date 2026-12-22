@@ -10,7 +10,7 @@ import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
 import { Net, serverUrl, inviteLink } from './net.js';
-import { ICON } from './draw.js';
+import { drawBallIcon } from './draw.js';
 
 const BASE_W = 216, MIN_H = 444, MAX_H = 640, HUD_T = 26, HUD_B = 62;
 let W = BASE_W;
@@ -832,7 +832,7 @@ function button(x, y, w, h, label, fn, color = C.gold, ic = null) {
   if (!down) { fb.rect(x + 1, y + h - 4, w - 2, 2, shade(color)); fb.rect(x + 2, y + h - 2, w - 4, 1, shade(color)); }
   if (label) withFont('menu', () => drawTextC(fb, x + w / 2, top + Math.floor((h - 10) / 2) + 1, label, C.ink));
   const cy = top + Math.floor((h - 10) / 2);
-  if (typeof ic === 'number') drawBall(fb, ic, x + 11.5, cy + 4.5, 4.5, ICON);
+  if (typeof ic === 'number') drawBallIcon(fb, ic, x + 11.5, cy + 4.5, 4.5);
   else if (ic) icon(ic, x + 7, cy, C.ink);
   buttons.push({ x, y, w, h: h + 2, fn, label });
 }
@@ -894,7 +894,7 @@ function drawPlayerHud(p, i) {
     const lo = lowestBall(onTableIds());
     if (active && lo !== null) {
       const bx = i === 0 ? 8 : W - 8;
-      drawBall(fb, lo, bx + 0.5, 17.5, 3.4, ICON);
+      drawBallIcon(fb, lo, bx + 0.5, 17.5, 3.4);
       drawText(fb, i === 0 ? bx + 7 : bx - 7 - textWidth('HIT FIRST'), 15, 'HIT FIRST', C.soft);
     } else if (!active) {
       const n = onTableIds().filter(id => id > 0).length;
@@ -914,7 +914,7 @@ function drawPlayerHud(p, i) {
   ids.slice(0, max).forEach((id, k) => {
     const small = practice(), step = small ? 6 : 8; // practice lists up to 15 balls: keep clear of the pause button
     const bx = i === 0 ? (small ? 6 : 8) + k * step : W - 8 - k * step;
-    if (up(id)) drawBall(fb, id, bx + 0.5, 17.5, small ? 2.6 : 3.4, ICON);
+    if (up(id)) drawBallIcon(fb, id, bx + 0.5, 17.5, small ? 2.6 : 3.4);
     else { fb.circle(bx + 0.5, 17.5, 3.4, C.hud3); fb.circle(bx + 0.5, 17.5, 2.5, C.ink); } // potted: an empty slot
   });
 }
@@ -1329,10 +1329,10 @@ function drawPreview(cat, it, x, y, w, h) {
     fb.rect(x + 4, y + 3, w - 8, h - 6, f[1]);
     fb.rect(x + 4, y + 3, w - 8, 2, f[2]);
     fb.rect(x + 4, y + h - 5, w - 8, 2, f[0]);
-    drawBall(fb, 0, x + 16, cy, 3.6); drawBall(fb, 8, x + w - 16, cy, 3.6, ICON);
+    drawBall(fb, 0, x + 16, cy, 3.6); drawBallIcon(fb, 8, x + w - 16, cy, 3.6);
   } else if (cat === 'balls') {
     Object.assign(BALL_TONES, CLASSIC_BALLS, it.tones || {});
-    [1, 2, 3, 8, 11].forEach((id, k) => drawBall(fb, id, x + 8.5 + k * 11, Math.floor(cy) + 0.5, 4.4, ICON));
+    [1, 2, 3, 8, 11].forEach((id, k) => drawBallIcon(fb, id, x + 8.5 + k * 11, Math.floor(cy) + 0.5, 4.4));
   } else if (cat === 'chalk') {
     setChalkTones(it.tones, it.tones[1], it.tones[1]);
     drawChalk(fb, cx, cy, Math.min(14, h - 8));

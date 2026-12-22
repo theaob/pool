@@ -7,8 +7,6 @@ import { rgb } from './render.js';
 // light direction (towards the light): from top-left, above the table
 const L = (() => { const v = [-0.45, -0.55, 0.7], l = Math.hypot(...v); return v.map(x => x / l); })();
 const IDENT = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-// Turned so the stripe runs across the middle: small icons read as solid or striped.
-export const ICON = new Float64Array([1, 0, 0, 0, 0, 1, 0, 1, 0]);
 const RED = [rgb('#8f1f2a'), rgb('#d83a3a'), rgb('#ff6a5a')];
 // read the palette at draw time: cloth items change the felt shadow colours
 const SHADOW_OF = {
@@ -69,6 +67,12 @@ export function drawBall(fb, id, x, y, r, m = IDENT, dark = 0, noInk = false) {
     }
   }
 }
+
+// Small ball icon (HUD, buttons, locker): solids are one plain colour and stripes
+// show a band across the middle, so the two are easy to tell apart.
+const ICON_SOLID = new Float64Array(9); // all zeros: never turns to a white pole
+const ICON_STRIPE = new Float64Array([1, 0, 0, 0, 0, 1.4, 0, 1, 0]);
+export const drawBallIcon = (fb, id, x, y, r) => drawBall(fb, id, x, y, r, id > 8 ? ICON_STRIPE : ICON_SOLID);
 
 // Cue stick: tip at (tx,ty), pointing along (dx,dy). Styles come from items.js.
 export const CUE = {
