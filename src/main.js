@@ -5,6 +5,7 @@ import { Sim, STEP, rackBalls, rackNine, setLayout, snapshot, applySnapshot } fr
 import { evaluate, targetsFor, groupIds, other, lowestBall } from './rules.js';
 import { planShot, planPlacement, DIFFICULTY } from './ai.js';
 import { drawBall, drawShadow, drawCue, drawChalk, tipColor, chalkDust, setChalkTones } from './draw.js';
+import { drawLogo } from './logo.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
@@ -973,7 +974,7 @@ function drawOverlayDim() {
   for (let y = 0; y < H; y++) for (let x = (y & 1); x < W; x += 2) fb.u32[y * W + x] = C.ink;
 }
 
-function goldTitle(text, cy, s) { // chunky logo lettering: always the 3x5 font
+function goldTitle(text, cy, s) { // chunky gold lettering: always the 3x5 font
   const prev = setFont('small');
   const tw = textWidth(text, s), x = Math.round(W / 2 - tw / 2);
   drawText(fb, x + 2, cy + 3, text, C.ink, s);
@@ -984,41 +985,6 @@ function goldTitle(text, cy, s) { // chunky logo lettering: always the 3x5 font
     for (let xx = x; xx < x + tw; xx++) if (fb.u32[y * W + xx] === C.gold) fb.u32[y * W + xx] = darker;
   for (let xx = x; xx < x + tw; xx++) if (fb.u32[cy * W + xx] === C.gold) fb.u32[cy * W + xx] = C.white;
   setFont(prev);
-}
-
-// "The AoB's" ribbon, the same banner as Pixel Tennis and Okey: a tilted orange
-// pixel ribbon with notched ends, ink outline, light top band and darker bottom band,
-// laid over the top of the big title. (cx, cy) is its centre, s the text scale.
-const RIBBON = { light: rgb('#ffb27a'), face: rgb('#ff8a3d'), dark: rgb('#c75a1c') };
-function aobRibbon(cx, cy, s) {
-  const prev = setFont('small');
-  const text = "THE AOB'S", tw = textWidth(text, s), th = fontHeight() * s;
-  const notch = 2 + 2 * s, padX = notch + 3 * s, padY = 1 + s;
-  const w = tw + 2 * padX, h = th + 2 * padY;
-  // face on a flat ribbon first, then shear it column by column (a pixel-art -4deg tilt)
-  const flat = new FB(w, h);
-  for (let y = 0; y < h; y++) {
-    const d = Math.round(notch * (1 - Math.abs((2 * y) / (h - 1) - 1)));
-    const col = y < s ? RIBBON.light : y >= h - 2 * s ? RIBBON.dark : RIBBON.face;
-    for (let x = d; x < w - d; x++) flat.u32[y * w + x] = col;
-  }
-  drawText(flat, padX + 1, padY + s, text, RIBBON.dark, s); // pixel drop shadow on the text
-  drawText(flat, padX, padY, text, C.white, s);
-  setFont(prev);
-  const tilt = Math.tan((4 * Math.PI) / 180), x0 = Math.round(cx - w / 2), y0 = Math.round(cy - h / 2);
-  const lift = x => Math.round((x - w / 2) * tilt);
-  const at = (x, y) => (x >= 0 && x < w && y >= 0 && y < h ? flat.u32[y * w + x] : 0);
-  const src = (gx, gy) => at(gx - x0, gy - y0 + lift(gx - x0)); // screen pixel -> flat pixel
-  const pad = notch + 4;
-  for (const pass of [0, 1, 2]) // 0: drop shadow, 1: outline, 2: face
-    for (let gy = y0 - pad; gy < y0 + h + pad; gy++) for (let gx = x0 - 2; gx < x0 + w + 2; gx++) {
-      if (gx < 0 || gx >= W || gy < 0 || gy >= H) continue;
-      if (pass === 2) { const c = src(gx, gy); if (c) fb.u32[gy * W + gx] = c; continue; }
-      const ox = pass === 0 ? 1 : 0, oy = pass === 0 ? 2 : 0;
-      let hit = false;
-      for (let j = -1; j <= 1 && !hit; j++) for (let i = -1; i <= 1; i++) if (src(gx - ox + i, gy - oy + j)) { hit = true; break; }
-      if (hit) fb.u32[gy * W + gx] = C.ink;
-    }
 }
 
 // ------------------------------------------------------------------ menus
@@ -1032,13 +998,9 @@ function drawTitle() {
   setFont('menu');
   const big = ['main', 'play', 'multi', 'pass', 'cpu', 'online', 'options'].includes(G.menu);
   if (big) {
-    const cy = Math.round(H * 0.13);
-    goldTitle('PIXEL', cy, 6);
-    goldTitle('POOL', cy + 38, 6);
-    aobRibbon(W / 2, cy - 8, 2);
+    drawLogo(fb, W / 2, Math.round(H * 0.13) - 26);
   } else {
-    goldTitle('PIXEL POOL', 25, 2);
-    aobRibbon(W / 2, 17, 1);
+    drawLogo(fb, W / 2, 8, true);
   }
   coinsLabel(W - 6, 6);
   const by = Math.round(H * 0.13) + 100;
