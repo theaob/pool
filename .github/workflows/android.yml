@@ -63,7 +63,8 @@ jobs:
           done
           cp bundle/release/app-release.aab "dist/aab/pixel-pool-$version-release.aab"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          { echo "Built version $version:"; echo; ls dist/apk dist/aab | grep pixel-pool | sed 's/^/- /'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Built version $version" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls dist/apk dist/aab
 
       - uses: actions/upload-artifact@v4
         with:
