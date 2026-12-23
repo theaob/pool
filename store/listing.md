@@ -34,7 +34,7 @@ PLAY WITH FRIENDS
 • Online: QUICK MATCH pairs you with a player at your level. Or host a game and send your friend a 4-digit code or an invite link. You watch each other aim live, then ask for a rematch.
 
 CHALK UP
-Every shot wears chalk off your cue tip, and spin wears it faster. Let it run low and you might miscue. Prefer pure pool? Turn miscues off in Options.
+Every shot wears chalk off your cue tip, and spin wears it faster. Let it run low and you might miscue. A quick rub of the cube and you're ready again.
 
 THE LOCKER
 Earn coins for every game and spend them on cues, cloth colours, ball sets and chalk. Some items can only be earned: the Golden cue for beating the Hard CPU, the Shark cue for an online win, and more.
