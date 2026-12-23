@@ -48,18 +48,32 @@ jobs:
           PIXELPOOL_ACCESS_KEY: ${{ secrets.PIXELPOOL_ACCESS_KEY }}
         run: ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
 
+      # Name the files after the version that Gradle built, for example
+      # pixel-pool-0.1.0-42-release.apk (versionName, then versionCode).
       # versionCode is the run number (see android/app/build.gradle), so every
       # build can be uploaded to Google Play.
-      - name: Show version
-        run: echo "Built versionCode ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Add version to file names
+        id: version
+        working-directory: android/app/build/outputs
+        run: |
+          version=$(jq -er '.elements[0] | "\(.versionName)-\(.versionCode)"' apk/release/output-metadata.json)
+          mkdir -p dist/apk dist/aab
+          for f in apk/*/app-*.apk; do
+            cp "$f" "dist/apk/pixel-pool-$version-$(basename "$f" | sed 's/^app-//')"
+          done
+          cp bundle/release/app-release.aab "dist/aab/pixel-pool-$version-release.aab"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Built version $version" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls dist/apk dist/aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pixel-pool-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          name: pixel-pool-${{ steps.version.outputs.version }}-apk
+          path: android/app/build/outputs/dist/apk/*.apk
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pixel-pool-aab
-          path: android/app/build/outputs/bundle/release/*.aab
+          name: pixel-pool-${{ steps.version.outputs.version }}-aab
+          path: android/app/build/outputs/dist/aab/*.aab
           if-no-files-found: error
