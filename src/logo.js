@@ -2,7 +2,7 @@
 // Shared by the title screen and the store art (tools/make-store-art.mjs).
 import { FB, rgb, bayer, setFont, textWidth, drawText, fontHeight } from './render.js';
 import { C } from './palette.js';
-import { drawBall } from './draw.js';
+import { drawBall, drawCue } from './draw.js';
 
 const inside = (x, y, x0, y0, w, h, r) => { // rounded rectangle, sampled at pixel centres
   const px = x + 0.5 - x0, py = y + 0.5 - y0;
@@ -28,7 +28,10 @@ const LETTERS = {
     return { w, at: (x, y) => x < s || y < s - 1 || y >= h - s + 1 || (y >= m + 1 && y < m + s - 1 && x < w - 3) };
   },
   L: (h, s) => { const w = Math.round(h * 0.7); return { w, at: (x, y) => x < s || y >= h - s + 1 }; },
-  O: h => ({ w: h, at: () => false }), // a ball goes here
+  O: (h, s) => {
+    const w = Math.round(h * 0.98);
+    return { w, at: (x, y) => inside(x, y, 0, 0, w, h, h * 0.46) && !inside(x, y, s, s - 1, w - 2 * s, h - 2 * s + 2, s / 2) };
+  },
 };
 
 // Lays a word out centred on cx; returns the filled mask and where each letter sits.
@@ -68,16 +71,16 @@ function block(fb, { mask }, y0, lh, depth, ramp, edge, side) {
   }
 }
 
-// The Os of POOL are balls: a thick ink rim, then the ball and (when big enough) its number.
-function ballO(fb, id, x, y, r, rim) {
-  if (rim) fb.circle(x, y + rim / 2, r + rim, C.ink);
-  drawBall(fb, id, x, y, r);
-  if (r < 12) return;
-  const prev = setFont('small');
-  drawText(fb, Math.round(x) - 3, Math.round(y) - 5, String(id), C.ink, 2);
-  setFont(prev);
+// Leans a word to the right and makes it climb by rise, both around the middle of the picture.
+const LEAN = 0.2, RISE = 0.1;
+function slant(w, h, { mask }, rise) {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sy = y + Math.round((x - w / 2) * rise), sx = x + Math.round((sy - h / 2) * LEAN);
+    if (sx >= 0 && sx < w && sy >= 0 && sy < h) out[y * w + x] = mask[sy * w + sx];
+  }
+  return { mask: out };
 }
-const BALLS = [8, 3];
 
 // "The AoB's" ribbon, the same banner as Pixel Tennis and Okey: a tilted orange
 // pixel ribbon with notched ends, ink outline, light top band and darker bottom band.
@@ -114,33 +117,48 @@ function aobRibbon(fb, cx, cy, s) {
     }
 }
 
-const GOLD = ['#fff0a0', '#ffd25a', '#ffd25a', '#f7a93a', '#e8842c'].map(rgb);
-const EDGE = [C.white, rgb('#c7752a')], SIDE = [rgb('#a8481a'), rgb('#6a2c1e')];
+const CREAM = {
+  ramp: ['#ffffff', '#fffaf0', '#fffaf0', '#ffe9b8', '#ffd25a'].map(rgb),
+  edge: [C.white, rgb('#d09a3a')], side: [rgb('#8a5a2a'), rgb('#5a2c1a')],
+};
+const FIRE = {
+  ramp: ['#ffb14a', '#ff8a3d', '#ff5a4a', '#e83a4a', '#b8285a'].map(rgb),
+  edge: [rgb('#ffe0a0'), rgb('#8a1f4a')], side: [rgb('#7a1a3a'), rgb('#4b1230')],
+};
+function slanted(fb, text, cx, y, lh, s, gap, depth, rise, { ramp, edge, side }) {
+  block(fb, slant(fb.w, fb.h, word(fb.w, fb.h, text, cx, y, lh, s, gap), rise), y - 2, lh + 2, depth, ramp, edge, side);
+}
 
-// Main menu: PIXEL over POOL, the ribbon across the top.
+// Ink in the slivers between the letters, or the table behind flickers through them.
+function closeGaps(fb, x0, y0, x1, y1) {
+  const src = fb.u32.slice(), near = (x, y, i, j) => { for (let k = 1; k < 16; k++) if (src[(y + j * k) * fb.w + x + i * k]) return true; return false; };
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++)
+    if (!src[y * fb.w + x] && near(x, y, 1, 0) && near(x, y, -1, 0) && near(x, y, 0, 1) && near(x, y, 0, -1)) fb.px(x, y, C.ink);
+}
+
+// Main menu: a break shot. PIXEL over POOL, leaning and climbing, underlined by a cue
+// that has just met the cue ball, with the ribbon across the top.
 function bigLogo() {
-  const fb = new FB(148, 114), cx = fb.w / 2, lh = 34, y1 = 27, y2 = 69;
-  const top = word(fb.w, fb.h, 'PIXEL', cx, y1, lh, 10, 4), bot = word(fb.w, fb.h, 'POOL', cx, y2, lh, 10, 4);
-  block(fb, top, y1, lh, 4, GOLD, EDGE, SIDE);
-  block(fb, bot, y2, lh, 4, GOLD, EDGE, SIDE);
+  const fb = new FB(190, 124);
+  slanted(fb, 'PIXEL', 92, 31, 30, 9, 4, 3, RISE, CREAM);
+  slanted(fb, 'POOL', 98, 67, 34, 10, 4, 4, RISE, FIRE);
   outline(fb, 3);
-  const [, i, , , l] = top.letters; // close the slivers between letters, or the table flickers through
-  for (let y = y1; y < y1 + lh; y++) for (let x = i.x; x < l.x; x++) if (!fb.u32[y * fb.w + x]) fb.px(x, y, C.ink);
-  const os = bot.letters.filter(l => l.ch === 'O');
-  fb.rect(os[0].x + 10, y2 - 3, os[1].x - os[0].x + 14, 14, C.ink); // no table showing between the balls
-  os.forEach((o, i) => ballO(fb, BALLS[i], o.x + lh / 2, y2 + 18, 17.5, 3));
-  aobRibbon(fb, cx, 13, 2);
+  closeGaps(fb, 20, 34, 150, 100);
+  const n = Math.hypot(1, RISE), noShadow = new Uint8Array(fb.w * fb.h).fill(255);
+  drawCue(fb, noShadow, 149, 107, 1 / n, -RISE / n, 126);
+  fb.circle(163, 106, 10, C.ink);
+  drawBall(fb, 0, 163, 105, 8);
+  aobRibbon(fb, 84, 15, 2);
   return fb;
 }
 
-// Submenus: the same lettering on one line.
+// Submenus: the same lettering on one line, leaning but level, without the cue.
 function smallLogo() {
-  const fb = new FB(150, 35), cx = fb.w / 2, lh = 15, y = 15, half = 37;
-  const a = word(fb.w, fb.h, 'PIXEL', cx - half, y, lh, 4, 3), b = word(fb.w, fb.h, 'POOL', cx + half, y, lh, 4, 3);
-  for (const w of [a, b]) block(fb, w, y, lh, 2, GOLD, EDGE, SIDE);
+  const fb = new FB(152, 35);
+  slanted(fb, 'PIXEL', 38, 15, 15, 5, 3, 2, 0, CREAM);
+  slanted(fb, 'POOL', 113, 15, 15, 5, 3, 2, 0, FIRE);
   outline(fb, 1);
-  b.letters.filter(l => l.ch === 'O').forEach((o, i) => ballO(fb, BALLS[i], o.x + lh / 2, y + 7.5, 7, 0));
-  aobRibbon(fb, cx, 7, 1);
+  aobRibbon(fb, 76, 7, 1);
   return fb;
 }
 
