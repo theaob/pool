@@ -87,7 +87,7 @@ The Android app isn't loaded from a server, so it needs an address. It is set to
 
 How a match stays in sync: the physics is deterministic. The player who shoots sends the shot and the exact ball positions it started from; both phones simulate it; then the shooter's final positions are applied on both phones, so the two can never drift apart. The server only relays messages between the two players in a room.
 
-**Chalk:** every shot wears chalk off the cue tip, and shots with spin wear it faster. The meter on the CHALK button shows how much is left, and the tip itself fades from blue to bare leather. Below 40% the button turns red, and a shot may **miscue**: the cue slips, so the shot comes out weak and off line, and spin makes this much more likely. Tap CHALK to rub the cube on the tip and refill it. The CPU chalks up by itself (Easy sometimes forgets). To make chalk purely cosmetic, turn **MISCUES: OFF** in OPTIONS or in the pause menu.
+**Chalk:** every shot wears chalk off the cue tip, and shots with spin wear it faster. The meter on the CHALK button shows how much is left, and the tip itself fades from blue to bare leather. Below 40% the button turns red, and a shot may **miscue**: the cue slips, so the shot comes out weak and off line, and spin makes this much more likely. Tap CHALK to rub the cube on the tip and refill it. The CPU chalks up by itself (Easy sometimes forgets). Miscues are always on, so online rivals play by the same rules; only trick shots have none.
 
 **CPU difficulty** (chosen after tapping VS CPU; the game remembers your choice). The CPU's cue also shows its level:
 

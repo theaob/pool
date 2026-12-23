@@ -84,7 +84,7 @@ const G = {
   phase: 'aim', aim: -Math.PI / 2, power: 0, spinX: 0, spinY: 0,
   strikeT: 0, shotCtx: null, cpu: null, toasts: [], paused: false,
   winner: null, overReason: '', overT: 0, wheel: 0, time: 0, acc: 0,
-  demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(), miscues: loadMiscues(),
+  demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(),
   chalkT: 0, chalkReturn: 'aim', dust: [],
   clock: 0, clockOn: false, reward: null,            // time attack, end-of-game rewards
   trick: null,                                         // see startTrick
@@ -96,13 +96,6 @@ const G = {
 function loadDifficulty() {
   try { const d = localStorage.getItem('pixelpool.difficulty'); if (DIFFICULTY[d]) return d; } catch (e) { /* no storage */ }
   return 'medium';
-}
-function loadMiscues() {
-  try { return localStorage.getItem('pixelpool.miscues') !== 'off'; } catch (e) { return true; }
-}
-function toggleMiscues() {
-  G.miscues = !G.miscues;
-  try { localStorage.setItem('pixelpool.miscues', G.miscues ? 'on' : 'off'); } catch (e) { /* no storage */ }
 }
 function setDifficulty(d) {
   G.difficulty = d;
@@ -260,7 +253,7 @@ function fire() {
   const p = G.players[G.current];
   let aim = G.aim, power = G.power, spinX = G.spinX, spinY = G.spinY, miscue = false;
   // trick shots are about precision: no random miscues, no chalk
-  if (G.miscues && !G.trick && Math.random() < miscueRisk(p.chalk, spinX, spinY)) {
+  if (!G.trick && Math.random() < miscueRisk(p.chalk, spinX, spinY)) {
     aim += (Math.random() - 0.5) * 0.3;
     power *= 0.35 + Math.random() * 0.25;
     spinX = spinY = 0; miscue = true;
@@ -1175,7 +1168,6 @@ function drawTitle() {
     options: () => {
       menuButtons([
         [isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim],
-        [G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim],
         ['BACK', () => { G.menu = 'main'; }, C.gold, 'back'],
       ], by + 10, 30);
     },
@@ -1391,7 +1383,6 @@ function drawPause() {
     ['RESUME', () => { G.paused = false; }],
     online() ? null : ['RESTART', restart],
     [isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim],
-    G.mode === 'trick' ? null : [G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim], // none in trick shots
     [online() ? 'LEAVE MATCH' : 'MAIN MENU', () => toMenu(), C.red],
   ].filter(Boolean);
   const extra = G.mode === 'trick' ? 16 : online() ? 12 : 0;
