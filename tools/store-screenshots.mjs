@@ -26,6 +26,7 @@ await ev(async () => {
   const s = window.__pool.save; s.coins = 1240; s.stats.bestTime = 171.4;
   const { CHALLENGES } = await import('/src/challenges.js');
   CHALLENGES.slice(0, 5).forEach((c, i) => { s.stats.stars[c.id] = [3, 3, 2, 3, 1][i]; });
+  CHALLENGES.slice(6, 9).forEach((c, i) => { s.stats.stars[c.id] = [3, 2, 3][i]; });
 });
 
 await ev(() => { const P = window.__pool; P.G.difficulty = 'medium'; P.newGame('cpu', '8ball'); });
@@ -35,10 +36,10 @@ await snap('01-8ball');
 await ev(() => { const { G } = window.__pool; G.scene = 'title'; G.menu = 'main'; });
 await wait(3500); await snap('02-title');
 
-await ev(() => window.__pool.startTrick(3));
+await ev(() => window.__pool.startTrick(16));
 await wait(2500); await snap('03-trick');
 
-await ev(() => { const { G } = window.__pool; G.scene = 'title'; G.menu = 'tricks'; });
+await ev(() => { const { G } = window.__pool; G.scene = 'title'; G.menu = 'tricks'; G.trickSet = 1; });
 await wait(800); await snap('04-tricks');
 
 await ev(() => { window.__pool.G.scene = 'locker'; });

@@ -25,7 +25,7 @@ GAME MODES
 • 8-Ball: solids vs stripes, then the 8.
 • 9-Ball: always hit the lowest ball first. Pot the 9 on a legal shot to win, combos count.
 • VS CPU at three levels. Easy makes mistakes, Medium avoids fouls, Hard plays position, spin and safeties.
-• Trick Shots: 8 set-up shots, from a thin cut to a two-in-one. Fewer tries earn more stars.
+• Trick Shots: 18 set-up shots, from a thin cut to six balls in six pockets with one hit. Fewer tries earn more stars.
 • Time Attack: clear all 15 balls as fast as you can. Every foul adds 10 seconds.
 • Practice: clear the table alone, no fouls.
 
