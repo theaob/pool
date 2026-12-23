@@ -35,19 +35,17 @@ function rot(a, b) {
   return new Float64Array([ca, -sa * cb, sa * sb, sa, ca * cb, -ca * sb, 0, sb, cb]);
 }
 
-// the rack on the right, apex pointing at the cue ball on the left
-const R = 8, order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
-const ax = 184, ay = H / 2 + 2, balls = [];
+// the rack on the right, apex pointing at the logo's cue ball
+const R = 7, order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
+const ax = 194, ay = H / 2 + 2, balls = [];
 let k = 0;
 for (let col = 0; col < 5; col++) for (let row = 0; row <= col; row++)
   balls.push([order[k++], ax + col * R * 1.74, ay + (row - col / 2) * R * 2.02]);
-const cx = 161, cy = ay;
-balls.push([0, cx, cy]);
 for (const [, x, y] of balls) drawShadow(fb, mat, x, y, R);
 balls.forEach(([id, x, y], i) => drawBall(fb, id, x, y, R, id > 8 ? rot(0.4 * Math.sin(i * 2.1), 1.25 + 0.15 * Math.cos(i * 1.7)) : rot(0.3 * Math.sin(i * 2.1), 0.15 + 0.2 * Math.cos(i * 1.7))));
 
 // the game's logo on the left
-drawLogo(fb, 78, 5);
+drawLogo(fb, 84, 1);
 
 function png(fb, k) {
   const w = fb.w * k, h = fb.h * k, raw = Buffer.alloc((w * 3 + 1) * h);
