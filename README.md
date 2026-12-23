@@ -136,7 +136,7 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 
 **Google Play:** the store listing copy, icon, feature graphic, screenshots and the Play Console answers (Data safety, content rating) are in [`store/`](store/). The privacy policy is `docs/privacy.html`, published by GitHub Pages (from `main`, folder `/docs`) at https://theaob.github.io/pool/privacy.html. `npm run store-art` redraws the feature graphic; `tools/store-screenshots.mjs` retakes the screenshots. CI sets `versionCode` to the workflow run number, so every CI build can be uploaded.
 
-**CI:** `.github/workflows/android.yml` builds the APKs and the release App Bundle on every push and uploads them as the `pixel-pool-apk` and `pixel-pool-aab` artifacts. To have CI sign release builds (Google Play only accepts a signed `.aab`), add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+**CI:** `.github/workflows/android.yml` builds the APKs and the release App Bundle on every push and uploads them as artifacts named after the version (versionName, then versionCode), such as `pixel-pool-0.1.0-42-apk` and `pixel-pool-0.1.0-42-aab`. The files inside carry the same version, such as `pixel-pool-0.1.0-42-release.aab`. To have CI sign release builds (Google Play only accepts a signed `.aab`), add the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ## How the look is made
 
