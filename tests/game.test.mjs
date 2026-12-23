@@ -133,19 +133,60 @@ test('CPU difficulty levels are ordered: easy < medium < hard', () => {
   } finally { Math.random = real; }
 });
 
-import { CHALLENGES, checkGoal } from '../src/challenges.js';
+import { CHALLENGES, SETS, checkGoal, starsFor, setOf, setStart, setOpen } from '../src/challenges.js';
 import { setLayout, rackNine, snapshot, applySnapshot } from '../src/physics.js';
 import { evaluate9, evaluateFree, targetsFor } from '../src/rules.js';
 
+const playTrick = (ch, deg, power, spinY) => {
+  const s = new Sim(); setLayout(s, ch.cue, ch.balls, () => 0.5);
+  s.resetShot(); s.shoot(deg * Math.PI / 180, power, 0, spinY); run(s);
+  return checkGoal(ch, s.shot, s);
+};
 test('every trick shot is solvable, with a fair window around the solution', () => {
   for (const ch of CHALLENGES) {
-    for (const da of [-0.15, 0, 0.15]) {           // degrees either side
-      const s = new Sim(); setLayout(s, ch.cue, ch.balls, () => 0.5);
-      const [deg, pw, sy] = ch.solution;
-      s.resetShot(); s.shoot((deg + da) * Math.PI / 180, pw, 0, sy); run(s);
-      assert.ok(checkGoal(ch, s.shot, s).ok, `${ch.id} at ${deg + da}deg`);
-    }
+    const [deg, pw, sy] = ch.solution;
+    for (const [da, dp] of [[0, 0], [-0.1, 0], [0.1, 0], [0, -0.03], [0, 0.03]]) // degrees and power either side
+      assert.ok(playTrick(ch, deg + da, Math.min(1, pw + dp), sy).ok, `${ch.id} at ${deg + da}deg, power ${pw + dp}`);
   }
+});
+
+test('trick shot layouts: unique ids, balls on the table and not overlapping', () => {
+  assert.equal(new Set(CHALLENGES.map(c => c.id)).size, CHALLENGES.length);
+  for (const ch of CHALLENGES) {
+    const all = [[0, ...ch.cue], ...ch.balls];
+    all.forEach(([id, x, y], i) => {
+      assert.ok(x >= 5 && x <= 155 && y >= 5 && y <= 315, `${ch.id}: ball ${id} is off the table`);
+      for (const [q, u, v] of all.slice(0, i)) assert.ok(Math.hypot(x - u, y - v) >= 10, `${ch.id}: ${q} and ${id} overlap`);
+    });
+  }
+});
+
+test('trick shot sets open with stars, and old saves keep what they had cleared', () => {
+  assert.equal(SETS.reduce((a, s) => a + s.size, 0), CHALLENGES.length);
+  assert.deepEqual([0, 5, 6, 11, 12, 17].map(setOf), [0, 0, 1, 1, 2, 2]);
+  assert.deepEqual([0, 1, 2].map(setStart), [0, 6, 12]);
+  assert.deepEqual([0, 1, 2].map(k => setOpen(k, {})), [true, false, false]);
+  assert.equal(setOpen(1, { straight: 3, cut: 3, side: 2 }), true);
+  assert.equal(setOpen(1, { straight: 1, cut: 1, kick: 1 }), true); // KICK SHOT was the third shot before
+  // each set can be opened from the ones before it
+  SETS.forEach((s, k) => assert.ok(s.stars <= setStart(k) * 2, s.name));
+  assert.deepEqual([1, 2, 3, 4].map(n => starsFor(n)), [3, 2, 2, 1]);
+  assert.equal(starsFor(1, true), 1);
+});
+
+test('trick shot goals: cushions first, last ball, gate left alone', () => {
+  const by = id => CHALLENGES.find(c => c.id === id);
+  const s = ch => { const q = new Sim(); setLayout(q, ch.cue, ch.balls); return q; };
+  const shot = o => ({ pocketed: [], firstHit: null, railBalls: [], cueRailsFirst: 0, ...o });
+  assert.equal(checkGoal(by('rails'), shot({ pocketed: [9], cueRailsFirst: 2 }), s(by('rails'))).ok, false);
+  assert.equal(checkGoal(by('rails'), shot({ pocketed: [9], cueRailsFirst: 3 }), s(by('rails'))).ok, true);
+  assert.equal(checkGoal(by('last8'), shot({ pocketed: [8, 1] }), s(by('last8'))).ok, false);
+  assert.equal(checkGoal(by('last8'), shot({ pocketed: [1, 8] }), s(by('last8'))).ok, true);
+  const g = s(by('gate'));
+  assert.equal(checkGoal(by('gate'), shot({ pocketed: [9] }), g).ok, true);
+  g.ball(10).x += 1;
+  assert.equal(checkGoal(by('gate'), shot({ pocketed: [9] }), g).ok, false);
+  assert.equal(checkGoal(by('finale'), shot({ pocketed: [1, 2, 3, 4, 5] }), s(by('finale'))).why, '5 OF 6 DOWN');
 });
 
 test('trick shot goals reject wrong outcomes', () => {

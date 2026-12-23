@@ -19,7 +19,7 @@ The development server is for working on the game only; it isn't a way to host i
 | **9-Ball** | Always hit the lowest ball first; whoever pots the 9 on a legal shot wins (combos count). VS CPU, or with friends |
 | **Pass & Play** | MULTIPLAYER > PASS & PLAY: two players on one phone, 8-ball or 9-ball. When the turn changes, a screen asks you to pass the phone; the next player taps when ready |
 | **Time Attack** | Clear all 15 balls in any order as fast as you can. The clock starts on the break; each foul adds 10 seconds. Your best time is saved |
-| **Trick Shots** | 8 set-up shots (cut, kick, bank, combination, draw, side pocket, two in one...). Fewer tries earn more stars (1 try = 3 stars, 2-3 = 2, more = 1). Clearing one unlocks the next |
+| **Trick Shots** | 18 set-up shots in three sets: BASICS (cut, combination, follow, draw...), SKILLS (kick, bank, split, ricochet...) and SHOWTIME (three cushions, dominoes, six balls in six pockets...). Fewer tries earn more stars (1 try = 3 stars, 2-3 = 2, more = 1), and stars open the next set (8 for SKILLS, 20 for SHOWTIME). After a miss your aim stays, with a notch on the power bar at your last power. After two misses SHOW plays the shot for you; that run then earns 1 star at most. No chalk or miscues here |
 | **Practice** | Clear the table alone, no fouls |
 
 ### Coins and the Locker
@@ -151,7 +151,7 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/table.js` | Table geometry (cushions, jaws, pockets) and the pre-rendered table layer |
 | `src/physics.js` | Deterministic physics with fixed steps: time-of-impact ball contacts, cushions, spin, rolling orientation |
 | `src/rules.js` | 8-ball, 9-ball and free-play (time attack) rules |
-| `src/challenges.js` | Trick shot layouts, goals and star ratings |
+| `src/challenges.js` | Trick shot sets, layouts, goals and star ratings |
 | `src/items.js` | Locker items (palette swaps), buying, equipping, achievement unlocks |
 | `src/store.js` | Saved progress: coins, items, stats |
 | `src/net.js`, `src/config.js` | Online client and server address |
@@ -163,4 +163,4 @@ For Google Play, use `cd android && ./gradlew bundleRelease` to get an `.aab`.
 | `src/audio.js` | Synthesized WebAudio sound effects |
 | `src/main.js` | Game loop, state machine, touch UI, HUD, menus |
 
-`npm test` runs the physics, rules, AI, trick shot, item and server tests (`node --test`). Each trick shot is tested to be solvable. `npm run icons` regenerates the app icons with the game's own ball renderer.
+`npm test` runs the physics, rules, AI, trick shot, item and server tests (`node --test`). Each trick shot is tested to be solvable with some room for error. `npm run icons` regenerates the app icons with the game's own ball renderer.

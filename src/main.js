@@ -1,6 +1,6 @@
 import { FB, rgb, blend, drawText, drawTextC, textWidth, setFont, fontHeight } from './render.js';
 import { C, BALL_TONES } from './palette.js';
-import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, segments, renderTable } from './table.js';
+import { TW, TL, BR, RAIL, HEAD_Y, FOOT_Y, pockets, segments, renderTable } from './table.js';
 import { Sim, STEP, rackBalls, rackNine, setLayout, snapshot, applySnapshot } from './physics.js';
 import { evaluate, targetsFor, groupIds, other, lowestBall } from './rules.js';
 import { planShot, planPlacement, DIFFICULTY } from './ai.js';
@@ -8,7 +8,7 @@ import { drawBall, drawShadow, drawCue, drawChalk, tipColor, chalkDust, setChalk
 import { drawLogo } from './logo.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
-import { CHALLENGES, checkGoal, starsFor } from './challenges.js';
+import { CHALLENGES, SETS, checkGoal, starsFor, progress, setOf, setStart, setOpen } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
 import { Net, serverUrl, inviteLink } from './net.js';
 import { drawBallIcon } from './draw.js';
@@ -87,7 +87,8 @@ const G = {
   demoT: 0, demoCtx: null, menu: 'main', difficulty: loadDifficulty(), miscues: loadMiscues(),
   chalkT: 0, chalkReturn: 'aim', dust: [],
   clock: 0, clockOn: false, reward: null,            // time attack, end-of-game rewards
-  trick: null,                                         // { i, attempts, resetT, why }
+  trick: null,                                         // see startTrick
+  trickSet: 0,                                         // trick shot menu tab
   locker: 'cue',                                       // locker tab
   online: null,                                        // see ONLINE below
   keypad: '',
@@ -154,35 +155,66 @@ function newGame(mode, game = G.game) {
 }
 
 // --------------------------------------------------------- trick shots
-const trickUnlocked = i => i === 0 || !!save.stats.stars[CHALLENGES[i - 1].id];
+const SHOW_AFTER = 2; // misses before SHOW ME can be used
+const totalStars = () => Object.values(save.stats.stars).reduce((a, b) => a + b, 0);
+const openSet = k => setOpen(k, save.stats.stars);
 function startTrick(i) {
-  G.mode = 'trick'; G.game = 'free';
+  G.mode = 'trick'; G.game = 'free'; G.trickSet = setOf(i);
   G.players = [{ name: 'YOU', cue: save.equip.cue, group: null }];
   resetCommon();
-  G.trick = { i, attempts: 0, resetT: 0, why: '' };
+  G.trick = {
+    i, attempts: 0, resetT: 0, why: '',
+    last: null,            // the last try { aim, power, spinX, spinY }, to adjust from
+    demo: false,           // SHOW ME is playing
+    shown: false,          // it was used: this run earns one star at most
+    pops: [],              // rings where balls dropped { x, y, t }
+  };
   setupTrick();
-  toast(CHALLENGES[i].desc, C.gold, 3);
 }
 function setupTrick() {
-  const ch = CHALLENGES[G.trick.i];
+  const T = G.trick, ch = CHALLENGES[T.i];
+  dropPointers();
   setLayout(sim, ch.cue, ch.balls);
-  G.breakShot = false; G.ballInHand = false; G.kitchen = false;
-  const t = sim.ball(ch.goal.firstHit || ch.balls[0][0]);
-  G.aim = Math.atan2(t.y - sim.cue.y, t.x - sim.cue.x);
-  G.power = 0; G.spinX = 0; G.spinY = 0; G.phase = 'aim';
+  sim.resetShot();
+  G.breakShot = false; G.ballInHand = false; G.kitchen = false; T.demo = false;
+  if (T.last) { G.aim = T.last.aim; G.spinX = T.last.spinX; G.spinY = T.last.spinY; }
+  else {
+    // roughly at the first ball; only the opening shot is lined up already
+    const t = sim.ball(ch.goal.firstHit || ch.balls[0][0]);
+    G.aim = Math.atan2(t.y - sim.cue.y, t.x - sim.cue.x) + (T.i ? 0.15 : 0);
+    G.spinX = 0; G.spinY = 0;
+  }
+  G.power = 0; G.phase = 'aim';
+}
+const canShow = () => G.trick.attempts >= SHOW_AFTER || !!save.stats.stars[CHALLENGES[G.trick.i].id];
+// SHOW ME: plays the known solution the way the CPU plays its shots.
+function showTrick() {
+  const T = G.trick;
+  if (!canShow()) { toast(`MISS ${SHOW_AFTER - T.attempts} MORE TO SEE IT`, C.dim); return; }
+  const [deg, power, spinY] = CHALLENGES[T.i].solution;
+  dropPointers();
+  T.last = { power: 0, ...T.last, aim: G.aim, spinX: G.spinX, spinY: G.spinY }; // give the player's aim back afterwards
+  T.demo = T.shown = true;
+  G.phase = 'cpu';
+  G.cpu = { stage: 'aim', t: 0, from: G.aim, plan: { angle: deg * Math.PI / 180, power, spinX: 0, spinY } };
 }
 function endTrick() {
-  const ch = CHALLENGES[G.trick.i], r = checkGoal(ch, sim.shot, sim);
+  const T = G.trick, ch = CHALLENGES[T.i];
+  T.resetT = 0;
+  if (T.demo) { T.why = ''; G.phase = 'reset'; return; }
+  const r = checkGoal(ch, sim.shot, sim);
   if (!r.ok) {
     sfx.foul();
-    G.trick.why = r.why; G.trick.resetT = 0; G.phase = 'reset';
+    T.why = r.why; G.phase = 'reset';
     return;
   }
-  const stars = starsFor(G.trick.attempts), prev = save.stats.stars[ch.id] || 0;
+  const stars = starsFor(T.attempts, T.shown), prev = save.stats.stars[ch.id] || 0;
   const coins = Math.max(0, stars - prev) * 15;
+  const wasOpen = SETS.map((_, k) => openSet(k));
   if (stars > prev) save.stats.stars[ch.id] = stars;
   persist();
   finish(0, { coins, stars, lines: [stars > prev && prev ? 'NEW BEST!' : ''] });
+  SETS.forEach((q, k) => { if (!wasOpen[k] && openSet(k)) toast(`NEW SET: ${q.name}!`, C.green, 3); });
 }
 
 // ----------------------------------------------------------- turn flow
@@ -227,14 +259,15 @@ function fire() {
   if (G.remoteShot) return fireRemote();
   const p = G.players[G.current];
   let aim = G.aim, power = G.power, spinX = G.spinX, spinY = G.spinY, miscue = false;
-  if (G.miscues && Math.random() < miscueRisk(p.chalk, spinX, spinY)) {
+  // trick shots are about precision: no random miscues, no chalk
+  if (G.miscues && !G.trick && Math.random() < miscueRisk(p.chalk, spinX, spinY)) {
     aim += (Math.random() - 0.5) * 0.3;
     power *= 0.35 + Math.random() * 0.25;
     spinX = spinY = 0; miscue = true;
     toast('MISCUE! CHALK UP', C.red);
     sfx.miscue();
   } else sfx.cue(power);
-  p.chalk = Math.max(0, p.chalk - (0.1 + 0.15 * Math.hypot(G.spinX, G.spinY)) * (0.6 + 0.4 * G.power));
+  if (!G.trick) p.chalk = Math.max(0, p.chalk - (0.1 + 0.15 * Math.hypot(G.spinX, G.spinY)) * (0.6 + 0.4 * G.power));
   if (online()) {
     // both sides start the shot from exactly the same (rounded) positions
     const snap = snapshot(sim);
@@ -245,7 +278,10 @@ function fire() {
   sim.resetShot();
   sim.shoot(aim, power, spinX, spinY);
   if (G.mode === 'time') G.clockOn = true;
-  if (G.trick) G.trick.attempts++;
+  if (G.trick && !G.trick.demo) {
+    G.trick.attempts++;
+    G.trick.last = { aim, power, spinX, spinY };
+  }
   G.phase = 'moving'; G.ballInHand = false; G.acc = 0;
 }
 
@@ -497,7 +533,11 @@ function stepSim(dt) {
     for (const e of sim.events) {
       if (e.t === 'ball') sfx.ball(e.v);
       else if (e.t === 'rail') sfx.rail(e.v);
-      else if (e.t === 'pocket') { sfx.pocket(); if (G.scene === 'game') vibrate(20); }
+      else if (e.t === 'pocket') {
+        sfx.pocket();
+        if (G.scene === 'game') vibrate(20);
+        if (G.scene === 'game' && G.trick) { const p = sim.ball(e.id).pocket; G.trick.pops.push({ x: p.x, y: p.y, t: 0, bad: e.id === 0 }); }
+      }
     }
     sim.events.length = 0;
   }
@@ -519,7 +559,9 @@ function update(dt) {
   if (G.paused && !online()) return; // an online match can't be frozen
   if (G.mode === 'time' && G.clockOn && G.phase !== 'over') G.clock += dt;
   if (online()) ONLINE.tick();
-  if (G.phase === 'moving') { stepSim(dt); if (!sim.moving()) shotDone(); }
+  if (G.trick) { for (const p of G.trick.pops) p.t += dt; G.trick.pops = G.trick.pops.filter(p => p.t < 0.45); }
+  // a trick shot is lost as soon as the cue ball drops: no need to watch the rest
+  if (G.phase === 'moving') { stepSim(dt); if (!sim.moving() || (G.trick && sim.cue.state === 'off')) shotDone(); }
   else if (G.phase === 'chalk') updateChalk(dt);
   else if (G.phase === 'strike') {
     G.strikeT += dt / 0.07;
@@ -596,6 +638,8 @@ function toGame(e) {
   return { x: (e.clientX - r.left) * CW / r.width - OX, y: (e.clientY - r.top) * CH / r.height - OY };
 }
 const inRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+// The pause button: in the middle, or in the corner when the goal needs the room.
+const menuRect = () => (G.trick ? { ...UI.menu, x: W - 20 } : UI.menu);
 let buttons = []; // rebuilt each frame by overlay drawing
 
 function setSpin(p) {
@@ -631,11 +675,12 @@ canvas.addEventListener('pointerdown', e => {
   if (G.scene !== 'game' || G.paused) return;
   if (G.handoff) return;
   if (G.phase === 'over') return;
-  if (inRect(p, UI.menu)) { sfx.ui(); pause(); return; }
+  if (inRect(p, menuRect())) { sfx.ui(); pause(); return; }
+  if (G.phase === 'reset') { setupTrick(); return; } // tap to skip the wait
   if (G.phase !== 'aim') return;
   canvas.setPointerCapture(e.pointerId);
   let role;
-  if (inRect(p, UI.chalk)) { startChalk(); return; }
+  if (inRect(p, UI.chalk)) { if (G.trick) { sfx.ui(); showTrick(); } else startChalk(); return; }
   if (Math.hypot(p.x - UI.spin.cx, p.y - UI.spin.cy) <= UI.spin.r + 3) { role = { k: 'spin' }; setSpin(p); }
   else if (inRect(p, UI.power)) role = { k: 'power', x0: p.x };
   else if (inRect(p, UI.wheel)) role = { k: 'wheel', lx: p.x };
@@ -677,7 +722,7 @@ addEventListener('keydown', e => {
   }
   if (G.scene !== 'game' || G.phase !== 'aim' || G.paused) return;
   if (G.handoff) { if (e.key === ' ' || e.key === 'Enter') G.handoff = false; return; }
-  if (e.key === 'c' || e.key === 'C') return startChalk();
+  if (e.key === 'c' || e.key === 'C') return G.trick ? showTrick() : startChalk();
   if (e.key === 'ArrowLeft') G.aim -= e.shiftKey ? 0.002 : 0.02;
   if (e.key === 'ArrowRight') G.aim += e.shiftKey ? 0.002 : 0.02;
   if (e.key === 'ArrowUp') G.power = Math.min(1, G.power + 0.05);
@@ -812,6 +857,7 @@ const ICONS = {
   globe: ['000111000', '011010110', '010010010', '100010001', '111111111', '100010001', '010010010', '011010110', '000111000'],
   bolt: ['000011100', '000111000', '001110000', '011111100', '000111000', '001110000', '001100000', '011000000', '010000000'],
   back: ['000010000', '000110000', '001110000', '011111111', '111111111', '011111111', '001110000', '000110000', '000010000'],
+  eye: ['000000000', '001111100', '010000010', '100111001', '100111001', '100111001', '010000010', '001111100', '000000000'],
   lock: ['000111000', '001000100', '001000100', '011111110', '011111110', '011101110', '011101110', '011111110', '000000000'],
 };
 function icon(name, x, y, c) {
@@ -873,7 +919,7 @@ function drawTopHud() {
   else if (G.mode === 'time') drawTimeHud();
   else G.players.forEach((p, i) => drawPlayerHud(p, i));
   // menu button
-  const m = UI.menu;
+  const m = menuRect();
   panel(m.x, m.y, m.w, m.h, C.hud2);
   fb.rect(m.x + 5, m.y + 4, 2, 6, C.text); fb.rect(m.x + 9, m.y + 4, 2, 6, C.text);
 }
@@ -932,14 +978,41 @@ function drawTimeHud() {
 }
 
 function drawTrickHud() {
-  const ch = CHALLENGES[G.trick.i];
-  drawText(fb, 4, 5, `${G.trick.i + 1}. ${ch.name}`, C.gold);
-  const best = save.stats.stars[ch.id] || 0;
-  for (let k = 0; k < 3; k++) star(4 + k * 9, 14, k < best);
-  const s = `TRY ${G.trick.attempts + (G.phase === 'aim' ? 1 : 0)}`;
-  drawText(fb, W - 4 - textWidth(s), 5, s, C.text);
-  const st = starsFor(G.trick.attempts + (G.phase === 'aim' ? 1 : 0));
-  for (let k = 0; k < 3; k++) star(W - 30 + k * 9, 14, k < st);
+  const T = G.trick, ch = CHALLENGES[T.i], x1 = W - 26;
+  drawText(fb, 4, 4, `${T.i + 1}. ${ch.name}`, C.gold);
+  drawText(fb, 4, 14, ch.desc, C.text);
+  // what this try is worth
+  const n = Math.max(1, T.attempts + (['aim', 'reset'].includes(G.phase) ? 1 : 0)), st = starsFor(n, T.shown);
+  for (let k = 0; k < 3; k++) star(x1 - 26 + k * 9, 3, k < st);
+  const s = T.demo ? 'WATCH' : `TRY ${n}`;
+  drawText(fb, x1 - 31 - textWidth(s), 4, s, T.demo ? C.green : C.dim);
+  const p = progress(ch, sim.shot);
+  if (p && p.need > 1) { const q = `${p.got}/${p.need}`; drawText(fb, x1 - textWidth(q), 14, q, p.got === p.need ? C.green : p.got ? C.gold : C.dim); }
+}
+
+// Chalk: cube icon + 4-segment meter; nags when low.
+function drawChalkButton(y0, active) {
+  const ch = UI.chalk, chalk = G.players[G.current]?.chalk ?? 1;
+  const low = chalk < MISCUE_BELOW, blink = low && Math.floor(G.time * 3) % 2;
+  drawTextC(fb, ch.x + ch.w / 2 + 1, y0 + 8, 'CHALK', active ? (low ? C.red : C.text) : C.dim);
+  fb.chip(ch.x, ch.y, ch.w, ch.h + 1, C.ink); // raised: this one is a button
+  fb.chip(ch.x + 1, ch.y + 1, ch.w - 2, ch.h - 2, blink && active ? C.red : C.hud3);
+  fb.rect(ch.x + 2, ch.y + 1, ch.w - 4, 1, C.dim);
+  drawChalk(fb, ch.x + ch.w / 2, ch.y + 10, 9);
+  for (let k = 0; k < 4; k++) {
+    const on = chalk > k / 4 + 0.01;
+    fb.rect(ch.x + 3 + k * 4.5, ch.y + ch.h - 6, 3, 3, on ? (low ? C.red : chalkDust()) : C.ink);
+  }
+}
+// Trick shots have SHOW ME in the chalk's place; two pips fill up with misses.
+function drawShowButton(y0, active) {
+  const r = UI.chalk, on = active && canShow();
+  drawTextC(fb, r.x + r.w / 2 + 1, y0 + 8, 'SHOW', on ? C.text : C.dim);
+  fb.chip(r.x, r.y, r.w, r.h + 1, C.ink);
+  fb.chip(r.x + 1, r.y + 1, r.w - 2, r.h - 2, C.hud3);
+  fb.rect(r.x + 2, r.y + 1, r.w - 4, 1, C.dim);
+  icon('eye', r.x + 7, r.y + 6, on ? C.gold : C.ink);
+  for (let k = 0; k < SHOW_AFTER; k++) fb.rect(r.x + 7 + k * 6, r.y + r.h - 6, 3, 3, canShow() || G.trick.attempts > k ? C.gold : C.ink);
 }
 
 function drawBottomHud() {
@@ -956,18 +1029,7 @@ function drawBottomHud() {
   fb.line(s.cx, s.cy - s.r + 3, s.cx, s.cy + s.r - 3, BALL_TONES.white[0], [1, 1]);
   const dx = s.cx + G.spinX * s.r, dy = s.cy + G.spinY * s.r;
   fb.circle(dx, dy, 3.2, C.ink); fb.circle(dx, dy, 2.2, C.red);
-  // chalk: cube icon + 4-segment meter; nags when low
-  const ch = UI.chalk, chalk = G.players[G.current]?.chalk ?? 1;
-  const low = chalk < MISCUE_BELOW, blink = low && Math.floor(G.time * 3) % 2;
-  drawTextC(fb, ch.x + ch.w / 2 + 1, y0 + 8, 'CHALK', active ? (low ? C.red : C.text) : C.dim);
-  fb.chip(ch.x, ch.y, ch.w, ch.h + 1, C.ink); // raised: this one is a button
-  fb.chip(ch.x + 1, ch.y + 1, ch.w - 2, ch.h - 2, blink && active ? C.red : C.hud3);
-  fb.rect(ch.x + 2, ch.y + 1, ch.w - 4, 1, C.dim);
-  drawChalk(fb, ch.x + ch.w / 2, ch.y + 10, 9);
-  for (let k = 0; k < 4; k++) {
-    const on = chalk > k / 4 + 0.01;
-    fb.rect(ch.x + 3 + k * 4.5, ch.y + ch.h - 6, 3, 3, on ? (low ? C.red : chalkDust()) : C.ink);
-  }
+  if (G.trick) drawShowButton(y0, active); else drawChalkButton(y0, active);
   // power
   const p = UI.power;
   drawText(fb, p.x + 5, y0 + 8, 'POWER', lc);
@@ -984,6 +1046,8 @@ function drawBottomHud() {
     fb.rect(p.x + 1 + i, p.y + p.h - 5, 1, 4, shade(col));
   }
   for (let k = 1; k < 10; k++) fb.rect(p.x + Math.round(k * p.w / 10), p.y + p.h - 4, 1, 3, C.ink);
+  const lp = G.trick && active && G.trick.last?.power; // notch: how hard the last try was
+  if (lp) { const nx = p.x + Math.round((p.w - 2) * lp); fb.rect(nx - 1, p.y, 3, p.h, C.ink); fb.rect(nx, p.y + 1, 1, p.h - 2, C.white); }
   if (G.power === 0 && active) {
     const bob = Math.floor(G.time * 4) % 3;
     drawTextC(fb, p.x + p.w / 2 + bob, p.y + 9, 'DRAG >>', C.soft);
@@ -1084,8 +1148,7 @@ function drawTitle() {
       ], by, 27);
       const best = save.stats.bestTime;
       if (best !== null) drawText(fb, BX + 120, by + 2 * 27 + 6, fmtTime(best), C.soft, 1, C.ink);
-      const stars = Object.values(save.stats.stars).reduce((a, b) => a + b, 0);
-      drawText(fb, BX + 120, by + 3 * 27 + 6, `${stars}/${CHALLENGES.length * 3}`, C.soft, 1, C.ink);
+      drawText(fb, BX + 120, by + 3 * 27 + 6, `${totalStars()}/${CHALLENGES.length * 3}`, C.soft, 1, C.ink);
     },
     multi: () => {
       menuButtons([
@@ -1141,18 +1204,36 @@ function drawDifficultyMenu(bx, by) {
 }
 
 function drawTrickMenu() {
-  drawTextC(fb, W / 2, 46, 'TRICK SHOTS', C.text, 1, C.ink);
-  const y0 = 58, gap = Math.min(34, Math.floor((H - y0 - 40) / CHALLENGES.length));
-  CHALLENGES.forEach((ch, i) => {
-    const y = y0 + i * gap, open = trickUnlocked(i), x = 14, w = W - 28;
-    row(x, y, w, gap - 6, () => { if (open) startTrick(i); else toast('CLEAR THE ONE BEFORE', C.red); }, open ? C.hud2 : C.hud, open ? C.hud3 : C.hud2);
-    drawText(fb, x + 6, y + 4, `${i + 1}. ${open ? ch.name : '???'}`, open ? C.white : C.dim);
-    if (gap >= 30) withFont('small', () => drawText(fb, x + 6, y + 16, open ? ch.desc : 'LOCKED', open ? C.soft : C.dim));
-    const st = save.stats.stars[ch.id] || 0;
-    if (open) for (let k = 0; k < 3; k++) star(x + w - 33 + k * 9, y + 4, k < st);
-    else icon('lock', x + w - 16, y + 5, C.dim);
+  drawTextC(fb, W / 2, 44, `TRICK SHOTS ${totalStars()}/${CHALLENGES.length * 3}`, C.text, 1, C.ink);
+  const tw = Math.floor((W - 16) / SETS.length);
+  SETS.forEach((q, k) => button(8 + k * tw, 56, tw - 3, 16, q.name, () => { G.trickSet = k; }, G.trickSet === k ? C.gold : C.dim));
+  const set = SETS[G.trickSet], from = setStart(G.trickSet), open = openSet(G.trickSet);
+  const y0 = 80, gap = Math.min(44, Math.floor((H - y0 - 36) / set.size)), x = 8, w = W - 16, h = gap - 5;
+  CHALLENGES.slice(from, from + set.size).forEach((ch, k) => {
+    const y = y0 + k * gap, st = save.stats.stars[ch.id] || 0;
+    const locked = `EARN ${set.stars - totalStars()} MORE STARS`;
+    row(x, y, w, h, () => { if (open) startTrick(from + k); else toast(locked, C.red); }, open ? C.hud2 : C.hud, st === 3 ? shade(C.gold) : open ? C.hud3 : C.hud2);
+    drawMiniTable(ch, x + 5, y + Math.floor((h - 26) / 2), open);
+    drawText(fb, x + 64, y + 5, ch.name, open ? C.white : C.dim);
+    if (open) for (let q = 0; q < 3; q++) star(x + 64 + q * 9, y + h - 12, q < st);
+    else { icon('lock', x + w - 15, y + 5, C.dim); withFont('small', () => drawText(fb, x + 64, y + h - 10, locked, C.dim)); }
   });
-  button(BX + 25, H - 32, 60, 18, 'BACK', () => { G.menu = 'play'; }, C.dim);
+  button(BX + 25, H - 26, 60, 18, 'BACK', () => { G.menu = 'play'; }, C.dim);
+}
+// A 52x26 picture of the layout, lying on its side (the far end on the left).
+function drawMiniTable(ch, x, y, open) {
+  const k = 48 / TL, at = (u, v) => [x + 2 + v * k, y + 1 + (TW - u) * k];
+  fb.chip(x, y, 52, 26, C.ink);
+  fb.rect(x + 1, y + 1, 50, 24, open ? C.wood[1] : C.hud2);
+  fb.rect(x + 2, y + 2, 48, 22, open ? C.felt[1] : C.hud3);
+  for (const u of [0, TW]) for (const v of [0, TL / 2, TL]) { const [a, b] = at(u, v); fb.rect(Math.min(x + 48, a - 1), Math.min(y + 22, b), 3, 3, C.ink); }
+  if (!open) return;
+  if (ch.goal.cueZone) {
+    const [u0, v0, u1, v1] = ch.goal.cueZone, [a, b] = at(u1, v0), [c, d] = at(u0, v1);
+    fb.box(Math.floor(a), Math.floor(b) + 1, Math.floor(c - a), Math.floor(d - b) - 1, shade(C.gold));
+  }
+  for (const [id, u, v] of ch.balls) { const [a, b] = at(u, v); fb.rect(Math.round(a) - 1, Math.round(b) - 1, 3, 3, BALL_TONES[id > 8 ? id - 8 : id][1]); }
+  const [a, b] = at(...ch.cue); fb.rect(Math.round(a) - 1, Math.round(b) - 1, 3, 3, C.white);
 }
 
 function drawOnlineMenu(by) {
@@ -1310,7 +1391,7 @@ function drawPause() {
     ['RESUME', () => { G.paused = false; }],
     online() ? null : ['RESTART', restart],
     [isMuted() ? 'SOUND: OFF' : 'SOUND: ON', () => setMuted(!isMuted()), C.dim],
-    [G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim],
+    G.mode === 'trick' ? null : [G.miscues ? 'MISCUES: ON' : 'MISCUES: OFF', toggleMiscues, C.dim], // none in trick shots
     [online() ? 'LEAVE MATCH' : 'MAIN MENU', () => toMenu(), C.red],
   ].filter(Boolean);
   const extra = G.mode === 'trick' ? 16 : online() ? 12 : 0;
@@ -1372,7 +1453,7 @@ function drawOver() {
     }
     button(W - 104, by, 80, 20, 'LEAVE', () => toMenu(), C.red);
   } else if (G.mode === 'trick') {
-    const next = G.trick.i + 1 < CHALLENGES.length;
+    const next = G.trick.i + 1 < CHALLENGES.length && openSet(setOf(G.trick.i + 1));
     button(20, by, 54, 20, 'RETRY', restart, C.dim);
     button(81, by, 54, 20, 'MENU', () => toMenu('tricks'), C.dim);
     if (next) button(142, by, 54, 20, 'NEXT', () => startTrick(G.trick.i + 1), C.green);
@@ -1384,6 +1465,7 @@ function drawOver() {
 
 function drawTrickZone() {
   const ch = CHALLENGES[G.trick.i];
+  if (ch.goal.side) for (const p of pockets) if (p.side) fb.ring(p.ax + TX, p.ay + TY, 11 + Math.floor(G.time * 3) % 2, C.gold); // called pockets
   if (ch.goal.cueZone) { // where the cue ball has to finish
     const [x0, y0, x1, y1] = ch.goal.cueZone;
     const a = Math.max(x0, 1), b = Math.max(y0, 1), c = Math.min(x1, TW - 1), d = Math.min(y1, TL - 1);
@@ -1395,11 +1477,16 @@ function drawTrickZone() {
   }
 }
 function drawTrickMiss() {
-  {
-    const y = TY + TL / 2 - 14;
-    panel(30, y, W - 60, 30);
-    withFont('menu', () => { drawTextC(fb, W / 2, y + 5, G.trick.why, C.red); drawTextC(fb, W / 2, y + 17, 'TRY AGAIN', C.dim); });
-  }
+  const y = TY + TL / 2 - 14, demo = G.trick.demo;
+  panel(24, y, W - 48, 30);
+  withFont('menu', () => {
+    drawTextC(fb, W / 2, y + 5, demo ? 'NOW YOU TRY' : G.trick.why, demo ? C.green : C.red);
+    drawTextC(fb, W / 2, y + 17, demo ? '1 STAR THIS RUN' : 'TRY AGAIN', C.dim);
+  });
+}
+// A ring bursts out of the pocket when a ball drops.
+function drawTrickPops() {
+  for (const p of G.trick.pops) for (const d of [0, 3]) fb.ring(p.x + TX, p.y + TY, 7 + p.t * 40 - d, p.bad ? C.red : d ? C.white : C.gold, p.t > 0.25);
 }
 
 function draw() {
@@ -1413,6 +1500,7 @@ function draw() {
     drawBalls();
     if (aiming && G.ballInHand && (G.phase === 'aim' || G.phase === 'remote') && Math.floor(G.time * 3) % 2)
       fb.ring(sim.cue.x + TX, sim.cue.y + TY, BR + 3, C.gold, true);
+    if (G.trick) drawTrickPops();
     if (aiming) drawStick();
     drawTopHud();
     drawBottomHud();
