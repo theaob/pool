@@ -57,6 +57,8 @@ jobs:
         working-directory: android/app/build/outputs
         run: |
           version=$(jq -er '.elements[0] | "\(.versionName)-\(.versionCode)"' apk/release/output-metadata.json)
+          # the title screen must show this same build number
+          unzip -p apk/release/app-release*.apk assets/www/src/config.js | grep -F "APP_BUILD = '${version##*-}'"
           mkdir -p dist/apk dist/aab
           for f in apk/*/app-*.apk; do
             cp "$f" "dist/apk/pixel-pool-$version-$(basename "$f" | sed 's/^app-//')"
