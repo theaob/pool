@@ -10,6 +10,7 @@ import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 import { save, persist, addCoins } from './store.js';
 import { CHALLENGES, SETS, checkGoal, starsFor, progress, setOf, setStart, setOpen } from './challenges.js';
 import { ITEMS, CATEGORIES, owns, useItem, checkUnlocks, applyEquipped, cueStyle, CLASSIC_BALLS } from './items.js';
+import { versionLabel } from './config.js';
 import { Net, serverUrl, inviteLink } from './net.js';
 import { drawBallIcon } from './draw.js';
 
@@ -1128,7 +1129,7 @@ function drawTitle() {
         ['LOCKER', () => { G.scene = 'locker'; }, C.blue, 'cue'],
         ['OPTIONS', () => { G.menu = 'options'; }, C.dim, 'gear'],
       ], by + 10, 30);
-      drawTextC(fb, W / 2, H - 16, 'DRAG TO AIM - PULL POWER', C.soft, 1, C.ink);
+      drawTextC(fb, W / 2, H - 16, versionLabel(), C.soft, 1, C.ink);
     },
     play: () => {
       menuButtons([

@@ -1,12 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Sim, Ball, STEP, rackBalls } from '../src/physics.js';
 import { TW, TL, BR, pockets } from '../src/table.js';
 import { evaluateShot, legalTargets } from '../src/rules.js';
 import { planShot } from '../src/ai.js';
+import { APP_VERSION, versionLabel } from '../src/config.js';
 
 const run = (s, max = 20) => { for (let t = 0; t < max && s.moving(); t += STEP) s.step(STEP); };
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+test('title screen version matches package.json and shows the build number', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(APP_VERSION, pkg.version);
+  assert.equal(versionLabel('1.2.3', ''), 'V1.2.3');
+  assert.equal(versionLabel('1.2.3', '54'), 'V1.2.3 (54)');
+});
 
 test('rack has 16 balls, no overlaps, 8 in the middle', () => {
   const s = new Sim(); rackBalls(s, seeded(3));
