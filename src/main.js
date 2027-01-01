@@ -1427,7 +1427,8 @@ function drawOver() {
   const y = Math.round(H * 0.3), rw = G.reward;
   const lines = (G.overReason ? 11 : 0) + (rw ? (rw.stars ? 10 : 0) + 11 * rw.lines.filter(Boolean).length + (rw.coins ? 11 : 0) : 0);
   const by = y + 22 + lines + 10;
-  panel(14, y - 14, W - 28, by - y + 14 + 20 + (online() ? 24 : 14));
+  const canRematch = online() && O?.state === 'playing'; // needs room below for the rival's request
+  panel(14, y - 14, W - 28, by - y + 14 + 20 + (canRematch ? 24 : 14));
   goldTitle(msg, y, 3);
   let ly = y + 22;
   if (G.overReason) { drawTextC(fb, W / 2, ly, G.overReason, C.red); ly += 11; }
@@ -1439,11 +1440,11 @@ function drawOver() {
   }
   if (G.overT < 0.8) return;
   if (online()) {
-    if (O && O.state === 'playing') {
+    if (canRematch) {
       button(24, by, 80, 20, O.mine ? 'WAITING' : 'REMATCH', () => { if (!O.mine) ONLINE.rematch(); }, O.mine ? C.dim : C.green);
       if (O.theirs && !O.mine && Math.floor(G.time * 2) % 2) drawTextC(fb, W / 2, by + 27, 'RIVAL WANTS A REMATCH', C.gold);
     }
-    button(W - 104, by, 80, 20, 'LEAVE', () => toMenu(), C.red);
+    button(canRematch ? W - 104 : (W - 80) / 2, by, 80, 20, 'LEAVE', () => toMenu(), C.red);
   } else if (G.mode === 'trick') {
     const next = G.trick.i + 1 < CHALLENGES.length && openSet(setOf(G.trick.i + 1));
     button(20, by, 54, 20, 'RETRY', restart, C.dim);
